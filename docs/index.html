@@ -68,9 +68,20 @@
   .buy .v { color:var(--buy); } .sell .v { color:var(--sell); } .stop .v { color:var(--stop); }
   .signals { padding:0 16px; font-size:14px; }
   .chip { display:inline-block; background:#fef3c7; border-radius:6px; padding:2px 8px; margin:2px 4px 2px 0; font-size:13px; }
-  .legend { padding:4px 16px; font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px 14px; }
-  .legend i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:4px; }
-  #main { height:460px; margin:0 8px; } #rsi { height:150px; margin:0 8px; }
+  .legend { padding:6px 16px 2px; font-size:12px; display:flex; flex-wrap:wrap; gap:6px; }
+  .legend button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 9px; font-size:12px; cursor:pointer; color:var(--fg); }
+  .legend button.off { color:#9ca3af; background:#f9fafb; text-decoration:line-through; }
+  .legend button.trade.on { background:#ecfdf5; border-color:#86efac; }
+  .legend i { display:inline-block; width:12px; height:3px; vertical-align:middle; margin-right:4px; border-radius:2px; }
+  .hint { padding:0 16px 4px; font-size:12px; color:var(--muted); }
+  #main { height:460px; margin:0 8px; position:relative; } #rsi { height:150px; margin:0 8px; }
+  .zone { position:absolute; left:0; pointer-events:none; z-index:3; display:none; box-sizing:border-box; }
+  .zone span { position:absolute; left:6px; top:50%; transform:translateY(-50%); font-size:11px; font-weight:600;
+               background:rgba(255,255,255,.85); padding:1px 6px; border-radius:4px; white-space:nowrap; }
+  .zone.buy { background:rgba(22,163,74,.14); border-top:1px solid rgba(22,163,74,.55); border-bottom:1px solid rgba(22,163,74,.55); }
+  .zone.buy span { color:#15803d; }
+  .zone.sell { background:rgba(220,38,38,.11); border-top:1px solid rgba(220,38,38,.5); border-bottom:1px solid rgba(220,38,38,.5); }
+  .zone.sell span { color:#b91c1c; }
   footer { padding:10px 16px 24px; font-size:12px; color:var(--muted); }
   .error { padding:16px; color:var(--sell); }
   .info { padding:16px; color:var(--muted); font-size:14px; }
@@ -135,12 +146,13 @@
 <div class="panel" id="panel"></div>
 <div class="signals" id="signals"></div>
 <div class="legend" id="legend"></div>
+<div class="hint" id="hint"></div>
 <div id="main"></div>
 <div id="rsi"></div>
 <footer>
   ★ = 관심종목 (텔레그램·Claude 브리핑 대상). 검색은 국내 상장 전체와 미국 S&amp;P500·나스닥100 종목이에요.
-  초록 점선 = 매수 검토 구간, 빨간 점선 = 매도 검토 구간, 진한 실선 = 손절 기준.
-  ▲▼ = 이 구간 전략을 과거에 적용했을 때의 매수·매도 지점(장중 가격 기준, 수수료 제외). 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
+  초록 띠 = 매수 검토 구간, 빨간 띠 = 매도 검토 구간, 진한 선 = 손절 기준 (모두 오늘 기준).
+  ▲매수 ▼매도 = 이 구간 전략을 과거에 적용했을 때 사고판 지점(장중 가격 기준, 수수료 제외, "과거 매매 보기"로 켜기). 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
 </footer>
 <div class="toast" id="toast"></div>
 
@@ -321,7 +333,8 @@ function renderTitle(code, name, sub) {
 
 async function openStock(code) {
   current = code; renderTabs();
-  ["panel","signals","legend","main","rsi"].forEach(id => $(id).innerHTML = "");
+  cleanupChart();
+  ["panel","signals","legend","hint","main","rsi"].forEach(id => $(id).innerHTML = "");
   const it = index?.[code];
   renderTitle(code, nameOf(code), `${code}${it?.exch ? " · " + it.exch : ""}`);
 
@@ -383,6 +396,13 @@ function renderPanel(meta) {
   $("signals").innerHTML = lv.signals?.length ? "오늘의 신호: " + lv.signals.map(x => `<span class="chip">${esc(x)}</span>`).join("") : "";
 }
 
+let zoneObserver = null;
+function cleanupChart() {  // 종목을 바꿀 때 이전 차트 정리
+  if (zoneObserver) { zoneObserver.disconnect(); zoneObserver = null; }
+  try { mainChart?.remove(); rsiChart?.remove(); } catch (e) {}
+  mainChart = rsiChart = null;
+}
+
 function draw(d, market) {
   const priceFormat = market === "KR" ? {type:"price", precision:0, minMove:1} : {type:"price", precision:2, minMove:0.01};
   const base = {
@@ -410,39 +430,102 @@ function draw(d, market) {
   vol.setData(T.map((t, i) => ({ time:t, value:d.vol[i] ?? 0 })));
 
   const series = arr => T.map((t, i) => arr[i] == null ? { time:t } : { time:t, value:arr[i] });
-  let p = 0, legend = "";
+
+  // ---- 지표선: 범례 버튼으로 켜고 끄기 (선택은 기억해 둠) ----
+  // 기본: 20일선·60일선만 보이기
+  let vis = { MA20:true, MA60:true, MA120:false, BB:false, trades:false };
+  try { Object.assign(vis, JSON.parse(store.get("chartVis") || "{}")); } catch (e) {}
+  const saveVis = () => store.set("chartVis", JSON.stringify(vis));
+  const groups = {};   // 범례 키 → 선 목록
+  let p = 0;
   Object.entries(d.lines).forEach(([name, arr]) => {
     if (name === "RSI") return;
     const isBB = name.startsWith("BB_");
+    const key = isBB ? "BB" : name;
+    if (!(key in vis)) vis[key] = true;
     const color = COLORS[name] || PALETTE[p++ % PALETTE.length];
-    mainChart.addLineSeries({
-      color, lineWidth: isBB ? 1 : 2, priceFormat, lineStyle: name === "BB_MID" ? 2 : 0,
+    const s = mainChart.addLineSeries({
+      color, lineWidth: isBB ? 1 : 2, priceFormat, lineStyle: name === "BB_MID" ? 2 : 0, visible: vis[key],
       priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false,
-    }).setData(series(arr));
-    if (name !== "BB_MID" && name !== "BB_LOW")
-      legend += `<span><i style="background:${color}"></i>${name === "BB_UP" ? "볼린저밴드" : name.replace("MA","") + "일선"}</span>`;
+    });
+    s.setData(series(arr));
+    (groups[key] = groups[key] || { color, label: isBB ? "볼린저밴드" : name.replace("MA","") + "일선", list: [] }).list.push(s);
   });
 
+  // ---- 오늘 기준 매수·매도 구간: 색칠한 띠 + 손절선 1개 ----
   const lv = d.meta.levels;
-  const pl = (price, color, title, style=2) => price != null && candle.createPriceLine({ price, color, lineWidth:1, lineStyle:style, axisLabelVisible:true, title });
-  if (lv.buy_zone)  { pl(lv.buy_zone.low, "#16a34a", "매수↓"); pl(lv.buy_zone.high, "#16a34a", "매수↑"); }
-  if (lv.sell_zone) { pl(lv.sell_zone.low, "#dc2626", "매도↓"); pl(lv.sell_zone.high, "#dc2626", "매도↑"); }
-  if (lv.stop) pl(lv.stop, "#7f1d1d", "손절", 0);
+  if (lv.stop != null) candle.createPriceLine({ price:lv.stop, color:"#7f1d1d", lineWidth:2, lineStyle:0, axisLabelVisible:true, title:"손절" });
+  const box = $("main");
+  const zones = [];
+  const addZone = (z, cls, label) => {
+    if (!z) return;
+    const el = document.createElement("div");
+    el.className = "zone " + cls;
+    el.innerHTML = `<span>${label} ${fmt(z.low, market)} ~ ${fmt(z.high, market)}</span>`;
+    box.appendChild(el);
+    zones.push({ el, z });
+  };
+  addZone(lv.buy_zone, "buy", "매수 검토 구간");
+  addZone(lv.sell_zone, "sell", "매도 검토 구간");
+  const placeZones = () => {
+    const paneH = box.clientHeight - mainChart.timeScale().height();
+    const right = mainChart.priceScale("right").width();
+    zones.forEach(({ el, z }) => {
+      const y1 = candle.priceToCoordinate(z.high), y2 = candle.priceToCoordinate(z.low);
+      if (y1 == null || y2 == null) { el.style.display = "none"; return; }
+      let top = Math.min(y1, y2), bottom = Math.max(y1, y2);
+      if (bottom < 0 || top > paneH) { el.style.display = "none"; return; }
+      top = Math.max(0, top); bottom = Math.min(paneH, bottom);
+      Object.assign(el.style, { display:"block", top: top + "px", height: Math.max(3, bottom - top) + "px", right: right + "px" });
+    });
+  };
+  const schedule = () => requestAnimationFrame(() => requestAnimationFrame(placeZones));
+  mainChart.timeScale().subscribeVisibleLogicalRangeChange(schedule);
+  mainChart.timeScale().subscribeSizeChange(schedule);
+  zoneObserver = new ResizeObserver(schedule); zoneObserver.observe(box);
+  box.onpointerup = schedule; box.onwheel = schedule;  // 위아래로 끌어 가격 축을 바꿨을 때도 띠 위치 갱신
 
-  // 매수는 화살표만, 매도는 수익률만 (글자 겹침 방지)
+  // ---- 과거 매매 지점 (구간 전략 백테스트): 기본은 숨김 ----
   const markers = [];
   (d.trades || []).forEach(([entry, exit, ret]) => {
-    markers.push({ time:entry, position:"belowBar", color:"#16a34a", shape:"arrowUp", size:0.8 });
-    markers.push({ time:exit, position:"aboveBar", color: ret >= 0 ? "#dc2626" : "#6b7280", shape:"arrowDown", size:0.8, text:`${sg(ret)}%` });
+    markers.push({ time:entry, position:"belowBar", color:"#16a34a", shape:"arrowUp", text:"매수" });
+    markers.push({ time:exit, position:"aboveBar", color: ret >= 0 ? "#dc2626" : "#6b7280", shape:"arrowDown", text:`매도 ${sg(ret)}%` });
   });
   markers.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
-  candle.setMarkers(markers);
+  const applyMarkers = () => candle.setMarkers(vis.trades ? markers : []);
+  applyMarkers();
 
   const rsi = rsiChart.addLineSeries({ color:COLORS.RSI, lineWidth:2, priceLineVisible:false });
   rsi.setData(series(d.lines.RSI || []));
   rsi.createPriceLine({ price:70, color:"#dc2626", lineWidth:1, lineStyle:2, title:"70" });
   rsi.createPriceLine({ price:30, color:"#16a34a", lineWidth:1, lineStyle:2, title:"30" });
-  $("legend").innerHTML = legend + `<span><i style="background:${COLORS.RSI}"></i>RSI (아래 차트)</span>`;
+
+  // ---- 범례 버튼 ----
+  const leg = $("legend"); leg.innerHTML = "";
+  Object.entries(groups).forEach(([key, g]) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<i style="background:${g.color}"></i>${g.label}`;
+    b.className = vis[key] ? "" : "off";
+    b.onclick = () => {
+      vis[key] = !vis[key]; saveVis();
+      g.list.forEach(s => s.applyOptions({ visible: vis[key] }));
+      b.className = vis[key] ? "" : "off"; schedule();
+    };
+    leg.appendChild(b);
+  });
+  if (markers.length) {
+    const t = document.createElement("button");
+    const label = () => `${vis.trades ? "▲▼ 과거 매매 숨기기" : "▲▼ 과거 매매 보기"} (${d.trades.length}회)`;
+    t.className = "trade" + (vis.trades ? " on" : ""); t.textContent = label();
+    t.onclick = () => { vis.trades = !vis.trades; saveVis(); applyMarkers(); t.className = "trade" + (vis.trades ? " on" : ""); t.textContent = label(); updateHint(); };
+    leg.appendChild(t);
+  }
+  const updateHint = () => {
+    $("hint").textContent = "초록 띠 = 매수 검토 구간 · 빨간 띠 = 매도 검토 구간 · 진한 선 = 손절 기준 (오늘 기준)" +
+      (vis.trades ? " · ▲매수 ▼매도 = 이 구간 전략을 과거에 적용했을 때 사고판 지점" : "") + " · 버튼을 눌러 선을 켜고 끌 수 있어요";
+  };
+  updateHint();
+  schedule();
 
   let syncing = false;  // 두 차트 확대/스크롤 동기화
   const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
