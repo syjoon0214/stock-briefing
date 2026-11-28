@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>주식 브리핑 차트</title>
+<!-- 앱(PWA) 설정 -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="주식브리핑">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root { --bg:#fff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb; --buy:#16a34a; --sell:#dc2626; --stop:#7f1d1d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+         background:var(--bg); color:var(--fg); }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { padding:14px 16px 6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .hbtn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer; color:var(--fg); }
+  .hbtn.primary { background:var(--fg); color:#fff; border-color:var(--fg); }
+  .spacer { flex:1; }
+  .notice { margin:4px 16px; padding:8px 12px; border-radius:8px; background:#eff6ff; font-size:13px; display:none; }
+  .notice.show { display:block; }
+  .notice.offline { background:#fef2f2; }
+  h1 { font-size:18px; margin:0; }
+  .muted { color:var(--muted); font-size:13px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:6px 16px; }
+  .tab { border:1px solid var(--line); background:#f9fafb; border-radius:999px; padding:6px 12px;
+         font-size:14px; cursor:pointer; }
+  .tab.active { background:var(--fg); color:#fff; border-color:var(--fg); }
+  .tab.err { color:var(--sell); }
+  .panel { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; padding:8px 16px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .card .k { font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .card .v { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; }
+  .card .s { font-size:12px; color:var(--muted); margin-top:3px; }
+  .buy .v { color:var(--buy); } .sell .v { color:var(--sell); } .stop .v { color:var(--stop); }
+  .signals { padding:0 16px; font-size:14px; }
+  .chip { display:inline-block; background:#fef3c7; border-radius:6px; padding:2px 8px; margin:2px 4px 2px 0; font-size:13px; }
+  .legend { padding:4px 16px; font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px 14px; }
+  .legend i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:4px; }
+  #main { height:460px; margin:0 8px; } #rsi { height:150px; margin:0 8px; }
+  footer { padding:10px 16px 24px; font-size:12px; color:var(--muted); }
+  .error { padding:16px; color:var(--sell); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 주식 브리핑</h1>
+  <span class="muted" id="updated"></span>
+  <span class="spacer"></span>
+  <button class="hbtn primary" id="installBtn" style="display:none">📲 앱 설치</button>
+  <button class="hbtn" id="refreshBtn" title="최신 결과 다시 불러오기">↻ 새로고침</button>
+</header>
+<div class="notice offline" id="offline">인터넷 연결이 없어 마지막으로 저장된 결과를 보여주고 있어요.</div>
+<div class="notice" id="iosHint">
+  홈 화면에 앱으로 추가하려면 사파리 아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b>를 누르세요.
+  <button class="hbtn" id="iosHintClose" style="margin-left:6px">닫기</button>
+</div>
+<div class="tabs" id="tabs"></div>
+<div class="panel" id="panel"></div>
+<div class="signals" id="signals"></div>
+<div class="legend" id="legend"></div>
+<div id="main"></div>
+<div id="rsi"></div>
+<footer>
+  초록 점선 = 매수 검토 구간, 빨간 점선 = 매도 검토 구간, 진한 실선 = 손절 기준.
+  ▲▼ = 과거 백테스트의 매수·매도 지점. 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
+</footer>
+
+<script>
+const COLORS = { MA20:"#f59e0b", MA60:"#3b82f6", MA120:"#8b5cf6", MA5:"#ec4899", MA10:"#14b8a6",
+                 BB_UP:"#9ca3af", BB_MID:"#9ca3af", BB_LOW:"#9ca3af", RSI:"#7c3aed" };
+const PALETTE = ["#f59e0b","#3b82f6","#8b5cf6","#ec4899","#14b8a6","#84cc16"];
+let summary = null, mainChart = null, rsiChart = null;
+
+const $ = id => document.getElementById(id);
+const fmt = (x, m) => x == null ? "-" :
+  (m === "KR" ? Math.round(x).toLocaleString("ko-KR") : Number(x).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}));
+
+async function init() {
+  let resp;
+  try {
+    resp = await fetch("data/summary.json", {cache:"no-store"});
+  } catch (e) {
+    $("offline").classList.add("show");
+    $("tabs").innerHTML = '<div class="error">인터넷 연결을 확인한 뒤 ↻ 새로고침을 눌러 주세요.</div>';
+    return;
+  }
+  if (!resp.ok) {
+    $("tabs").innerHTML = '<div class="error">아직 분석 결과가 없어요. GitHub Actions에서 한 번 실행해 주세요.</div>';
+    return;
+  }
+  summary = await resp.json();
+  $("updated").textContent = `분석 시각 ${summary.generated_at.replace("T"," ").slice(0,16)} (KST)` + (summary.demo ? " · 데모 데이터" : "");
+  summary.stocks.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (s.error ? " err" : "");
+    b.textContent = s.name;
+    b.onclick = () => select(i);
+    $("tabs").appendChild(b);
+  });
+  const first = summary.stocks.findIndex(s => !s.error);
+  select(first < 0 ? 0 : first);
+}
+
+function card(cls, k, v, s="") {
+  return `<div class="card ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
+}
+
+async function select(i) {
+  [...$("tabs").children].forEach((b, j) => b.classList.toggle("active", i === j));
+  const s = summary.stocks[i];
+  $("panel").innerHTML = ""; $("signals").innerHTML = ""; $("legend").innerHTML = "";
+  $("main").innerHTML = ""; $("rsi").innerHTML = "";
+  if (s.error) { $("panel").innerHTML = `<div class="error">${s.name}: 분석 실패 — ${s.error}</div>`; return; }
+
+  const m = s.market, lv = s.levels, bt = s.backtest;
+  const chg = lv.change_pct >= 0 ? `+${lv.change_pct}%` : `${lv.change_pct}%`;
+  let html = card("", `종가 (${lv.date})`, fmt(lv.close, m), `${chg} · ${lv.trend || ""}`);
+  html += card("", "RSI", lv.rsi ?? "-", `볼린저 위치 ${lv.bb_pctb ?? "-"} (0=하단, 1=상단)`);
+  if (lv.buy_zone)  html += card("buy",  "매수 검토 구간", `${fmt(lv.buy_zone.low, m)} ~ ${fmt(lv.buy_zone.high, m)}`, lv.buy_zone.basis.join(" + "));
+  if (lv.sell_zone) html += card("sell", "매도 검토 구간", `${fmt(lv.sell_zone.low, m)} ~ ${fmt(lv.sell_zone.high, m)}`, lv.sell_zone.basis.join(" + "));
+  if (lv.stop)      html += card("stop", "손절 기준", fmt(lv.stop, m), "매수 구간 하단 − ATR");
+  html += card("", "매수규칙 과거 성과", bt.trades ? `승률 ${bt.win_rate}%` : "신호 없음",
+               bt.trades ? `${bt.trades}회 · 평균 ${bt.avg_return > 0 ? "+" : ""}${bt.avg_return}% · 최저 ${bt.worst}%` : "");
+  $("panel").innerHTML = html;
+  $("signals").innerHTML = lv.signals.length ? "오늘의 신호: " + lv.signals.map(x => `<span class="chip">${x}</span>`).join("") : "";
+
+  let d;
+  try { d = await (await fetch(`data/${encodeURIComponent(s.code)}.json`, {cache:"no-store"})).json(); }
+  catch (e) { $("main").innerHTML = '<div class="error">차트 데이터를 불러오지 못했어요.</div>'; return; }
+  draw(d, m);
+}
+
+function draw(d, market) {
+  const priceFormat = market === "KR" ? {type:"price", precision:0, minMove:1} : {type:"price", precision:2, minMove:0.01};
+  const base = {
+    layout: { background:{color:"#fff"}, textColor:"#374151", fontSize:12 },
+    grid: { vertLines:{color:"#f3f4f6"}, horzLines:{color:"#f3f4f6"} },
+    rightPriceScale: { borderColor:"#e5e7eb", minimumWidth:80 },  // 두 차트 세로 정렬
+    timeScale: { borderColor:"#e5e7eb" },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    localization: { locale:"ko-KR" },
+    autoSize: true,
+  };
+  // 가격 축에 천 단위 쉼표 (국내: 179,500 / 해외: 358.54)
+  mainChart = LightweightCharts.createChart($("main"),
+    { ...base, localization: { locale:"ko-KR", priceFormatter: (p) => fmt(p, market) } });
+  rsiChart = LightweightCharts.createChart($("rsi"), base);
+
+  const candle = mainChart.addCandlestickSeries({
+    upColor:"#ef4444", downColor:"#3b82f6", borderUpColor:"#ef4444", borderDownColor:"#3b82f6",
+    wickUpColor:"#ef4444", wickDownColor:"#3b82f6", priceFormat,
+  });  // 한국식: 상승 빨강, 하락 파랑
+  candle.setData(d.candles);
+
+  const vol = mainChart.addHistogramSeries({ priceScaleId:"vol", priceFormat:{type:"volume"}, color:"#cbd5e1" });
+  vol.priceScale().applyOptions({ scaleMargins:{ top:0.82, bottom:0 } });
+  vol.setData(d.volume);
+
+  let p = 0;
+  Object.entries(d.lines).forEach(([name, data]) => {
+    if (name === "RSI") return;
+    const isBB = name.startsWith("BB_");
+    const color = COLORS[name] || PALETTE[p++ % PALETTE.length];
+    const s = mainChart.addLineSeries({
+      color, lineWidth: isBB ? 1 : 2, priceFormat,
+      lineStyle: isBB && name !== "BB_MID" ? 0 : (name === "BB_MID" ? 2 : 0),
+      priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false,
+    });
+    s.setData(data);
+    if (name !== "BB_MID" && name !== "BB_LOW")
+      $("legend").innerHTML += `<span><i style="background:${color}"></i>${name === "BB_UP" ? "볼린저밴드" : name.replace("MA","") + "일선"}</span>`;
+  });
+
+  const lv = d.meta.levels;
+  const pl = (price, color, title, style=2) => price != null && candle.createPriceLine({ price, color, lineWidth:1, lineStyle:style, axisLabelVisible:true, title });
+  if (lv.buy_zone)  { pl(lv.buy_zone.low, "#16a34a", "매수↓"); pl(lv.buy_zone.high, "#16a34a", "매수↑"); }
+  if (lv.sell_zone) { pl(lv.sell_zone.low, "#dc2626", "매도↓"); pl(lv.sell_zone.high, "#dc2626", "매도↑"); }
+  if (lv.stop) pl(lv.stop, "#7f1d1d", "손절", 0);
+
+  const markers = [];
+  d.trades.forEach(t => {
+    markers.push({ time:t.entry_date, position:"belowBar", color:"#16a34a", shape:"arrowUp", text:"매수" });
+    markers.push({ time:t.exit_date, position:"aboveBar", color: t.return_pct >= 0 ? "#dc2626" : "#6b7280",
+                   shape:"arrowDown", text:`${t.return_pct > 0 ? "+" : ""}${t.return_pct}%` });
+  });
+  markers.sort((a, b) => a.time < b.time ? -1 : 1);
+  candle.setMarkers(markers);
+
+  // RSI: 캔들과 같은 날짜 축을 쓰도록 빈 칸(whitespace)까지 채움
+  const rsiMap = new Map((d.lines.RSI || []).map(x => [x.time, x.value]));
+  const rsi = rsiChart.addLineSeries({ color:COLORS.RSI, lineWidth:2, priceLineVisible:false });
+  rsi.setData(d.candles.map(c => rsiMap.has(c.time) ? {time:c.time, value:rsiMap.get(c.time)} : {time:c.time}));
+  rsi.createPriceLine({ price:70, color:"#dc2626", lineWidth:1, lineStyle:2, title:"70" });
+  rsi.createPriceLine({ price:30, color:"#16a34a", lineWidth:1, lineStyle:2, title:"30" });
+  $("legend").innerHTML += `<span><i style="background:${COLORS.RSI}"></i>RSI (아래 차트)</span>`;
+
+  // 두 차트 확대/스크롤 동기화
+  let syncing = false;
+  const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
+  });
+  link(mainChart, rsiChart); link(rsiChart, mainChart);
+  mainChart.timeScale().setVisibleLogicalRange({ from: d.candles.length - 120, to: d.candles.length + 3 });
+}
+
+init();
+
+// ===== 앱(PWA) 기능 =====
+// 1) 서비스워커 등록: 설치 가능 + 오프라인에서도 마지막 결과 보기
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+// 2) 설치 버튼 (안드로이드 크롬/삼성 인터넷, PC 크롬·엣지)
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  $("installBtn").style.display = "";
+});
+$("installBtn").onclick = async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  $("installBtn").style.display = "none";
+};
+window.addEventListener("appinstalled", () => { $("installBtn").style.display = "none"; });
+
+// 3) 아이폰 안내 (사파리는 설치 버튼이 없어서 방법을 알려줌)
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let hintClosed = false;
+try { hintClosed = localStorage.getItem("iosHintClosed") === "1"; } catch (e) {}
+if (isIOS && !isStandalone && !hintClosed) $("iosHint").classList.add("show");
+$("iosHintClose").onclick = () => {
+  $("iosHint").classList.remove("show");
+  try { localStorage.setItem("iosHintClosed", "1"); } catch (e) {}
+};
+
+// 4) 새로고침 버튼 (앱 화면에는 브라우저 새로고침이 없어서 따로 둠)
+$("refreshBtn").onclick = () => location.reload();
+
+// 5) 오프라인 표시
+const updateOnline = () => $("offline").classList.toggle("show", !navigator.onLine);
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
+updateOnline();
+
+// 6) 앱을 다시 열었을 때(백그라운드 → 화면) 6시간 이상 지난 화면이면 자동 새로고침
+let openedAt = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - openedAt > 6 * 3600 * 1000) location.reload();
+});
+</script>
+</body>
+</html>
