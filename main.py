@@ -46,7 +46,7 @@ def analyze_one(market: str, item, cfg: dict, demo: bool, seed: int) -> dict:
 
     df = indicators.apply_all(df, cfg["indicators"])
     lv = levels.compute_levels(df, cfg["indicators"], cfg.get("levels", {}))
-    bt = backtest.run_backtest(df, cfg["indicators"], cfg.get("backtest", {}))
+    bt = backtest.run_backtest(df, cfg["indicators"], cfg.get("levels", {}), cfg.get("backtest", {}))
     chart = export.chart_json(df, cfg["indicators"], bt)
     chart["meta"] = {"market": market, "code": code, "name": name, "levels": lv}
     export.write_json(ROOT / "docs" / "data" / f"{code}.json", chart)

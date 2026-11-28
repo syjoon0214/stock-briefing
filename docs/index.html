@@ -70,7 +70,7 @@
 <div id="rsi"></div>
 <footer>
   초록 점선 = 매수 검토 구간, 빨간 점선 = 매도 검토 구간, 진한 실선 = 손절 기준.
-  ▲▼ = 과거 백테스트의 매수·매도 지점. 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
+  ▲▼ = 이 구간 전략을 과거에 적용했을 때의 매수·매도 지점(장중 가격 기준, 수수료 제외). 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
 </footer>
 
 <script>
@@ -127,8 +127,19 @@ async function select(i) {
   if (lv.buy_zone)  html += card("buy",  "매수 검토 구간", `${fmt(lv.buy_zone.low, m)} ~ ${fmt(lv.buy_zone.high, m)}`, lv.buy_zone.basis.join(" + "));
   if (lv.sell_zone) html += card("sell", "매도 검토 구간", `${fmt(lv.sell_zone.low, m)} ~ ${fmt(lv.sell_zone.high, m)}`, lv.sell_zone.basis.join(" + "));
   if (lv.stop)      html += card("stop", "손절 기준", fmt(lv.stop, m), "매수 구간 하단 − ATR");
-  html += card("", "매수규칙 과거 성과", bt.trades ? `승률 ${bt.win_rate}%` : "신호 없음",
-               bt.trades ? `${bt.trades}회 · 평균 ${bt.avg_return > 0 ? "+" : ""}${bt.avg_return}% · 최저 ${bt.worst}%` : "");
+  const sg = x => (x > 0 ? "+" : "") + x;
+  if (bt.trades) {
+    const rs = bt.reasons || {};
+    html += card("", `구간 전략 과거 ${bt.years || 2}년`, `승률 ${bt.win_rate}% · 누적 ${sg(bt.total_return)}%`,
+      `${bt.trades}회 (익절 ${rs["익절"] || 0} · 손절 ${rs["손절"] || 0} · 만료 ${rs["기간 만료"] || 0}) · 평균 ${sg(bt.avg_return)}% · 최저 ${bt.worst}%` +
+      (bt.buy_hold_pct != null ? `<br>같은 기간 그냥 보유 ${sg(bt.buy_hold_pct)}%` : "") +
+      (bt.trades < 5 ? "<br>거래가 적어 참고만 하세요" : ""));
+  } else {
+    html += card("", `구간 전략 과거 ${bt.years || 2}년`, "진입 없음", "매수 구간까지 내려온 적이 없어요");
+  }
+  if (bt.open_trade)
+    html += card("", "구간 전략 현재 보유 중", `${sg(bt.open_trade.return_now_pct)}%`,
+      `${bt.open_trade.entry_date} 매수 · 목표 ${fmt(bt.open_trade.target, m)} · 손절 ${fmt(bt.open_trade.stop, m)}`);
   $("panel").innerHTML = html;
   $("signals").innerHTML = lv.signals.length ? "오늘의 신호: " + lv.signals.map(x => `<span class="chip">${x}</span>`).join("") : "";
 
@@ -187,9 +198,10 @@ function draw(d, market) {
 
   const markers = [];
   d.trades.forEach(t => {
-    markers.push({ time:t.entry_date, position:"belowBar", color:"#16a34a", shape:"arrowUp", text:"매수" });
+    // 거래가 많아 글자가 겹치지 않도록 매수는 화살표만, 매도는 수익률만 표시
+    markers.push({ time:t.entry_date, position:"belowBar", color:"#16a34a", shape:"arrowUp", size:0.8 });
     markers.push({ time:t.exit_date, position:"aboveBar", color: t.return_pct >= 0 ? "#dc2626" : "#6b7280",
-                   shape:"arrowDown", text:`${t.return_pct > 0 ? "+" : ""}${t.return_pct}%` });
+                   shape:"arrowDown", size:0.8, text:`${t.return_pct > 0 ? "+" : ""}${t.return_pct}%` });
   });
   markers.sort((a, b) => a.time < b.time ? -1 : 1);
   candle.setMarkers(markers);

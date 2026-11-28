@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 
 import requests
 
@@ -36,7 +37,16 @@ def build_message(results: list[dict], run_date: str, page_url: str | None) -> s
         if lv["stop"]:
             lines.append(f"▸ 손절 기준: {_fmt(lv['stop'], m)}")
         if bt["trades"]:
-            lines.append(f"▸ 매수규칙 과거 성과: {bt['trades']}회, 승률 {bt['win_rate']}%, 평균 {bt['avg_return']:+.2f}%")
+            rs = bt.get("reasons", {})
+            lines.append(
+                f"▸ 구간 전략 과거 {bt.get('years', 2)}년: {bt['trades']}회, 승률 {bt['win_rate']}%, "
+                f"평균 {bt['avg_return']:+.2f}%, 누적 {bt['total_return']:+.1f}% "
+                f"(익절 {rs.get('익절', 0)}·손절 {rs.get('손절', 0)}·만료 {rs.get('기간 만료', 0)})")
+            if bt.get("buy_hold_pct") is not None:
+                lines.append(f"   └ 같은 기간 그냥 보유: {bt['buy_hold_pct']:+.1f}%"
+                             + (" · 거래 5회 미만이라 참고만" if bt["trades"] < 5 else ""))
+        else:
+            lines.append(f"▸ 구간 전략 과거 {bt.get('years', 2)}년: 매수 구간 진입 없음")
         lines.append("")
     if page_url:
         lines.append(f'📊 <a href="{page_url}">차트 보기</a>')
@@ -44,13 +54,45 @@ def build_message(results: list[dict], run_date: str, page_url: str | None) -> s
     return "\n".join(lines)
 
 
+def _clean_token(raw: str) -> str:
+    """흔한 입력 실수(공백·줄바꿈·보이지 않는 문자, 앞에 붙은 bot, 주소 전체, 꺾쇠)를 정리."""
+    t = re.sub(r"[\s​‌‍﻿ ]", "", raw)
+    t = t.strip("<>\"'")
+    m = re.search(r"(\d{5,}:[A-Za-z0-9_-]{20,})", t)
+    return m.group(1) if m else t
+
+
+def _diagnose(token: str, chat_id: str) -> None:
+    """토큰/채팅 ID 형식 진단 (값 자체는 출력하지 않음)."""
+    print("[진단] 토큰 길이:", len(token), "| ':' 포함:", ":" in token,
+          "| 형식 정상:", bool(re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", token)))
+    print("[진단] 채팅 ID 형식 정상(숫자):", bool(re.fullmatch(r"-?\d{5,}", chat_id)),
+          "| 채팅 ID 길이:", len(chat_id))
+    if re.fullmatch(r"-?\d{5,}", token) and ":" in chat_id:
+        print("[진단] ⚠️ 토큰과 채팅 ID가 서로 바뀌어 등록된 것 같아요.")
+    if ":" in token and chat_id == token.split(":")[0]:
+        print("[진단] ⚠️ 채팅 ID에 봇 자신의 ID(토큰 앞 숫자)가 들어갔어요.")
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=20)
+        if r.ok:
+            print("[진단] 토큰 확인 OK → 봇 아이디:", r.json()["result"].get("username"))
+        else:
+            print("[진단] 토큰 확인 실패:", r.status_code, r.text)
+    except Exception as e:
+        print("[진단] 토큰 확인 중 오류:", e)
+
+
 def send_telegram(text: str) -> bool:
-    token = os.environ.get("TELEGRAM_TOKEN")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+    raw_token = os.environ.get("TELEGRAM_TOKEN") or ""
+    raw_chat = os.environ.get("TELEGRAM_CHAT_ID") or ""
+    token = _clean_token(raw_token)
+    chat_id = re.sub(r"[^\d-]", "", raw_chat)
     if not token or not chat_id:
         print("[알림] TELEGRAM_TOKEN / TELEGRAM_CHAT_ID 가 없어서 전송 생략 (아래는 미리보기)\n")
         print(text)
         return False
+    if token != raw_token or chat_id != raw_chat:
+        print("[진단] Secret 값에 공백·줄바꿈 등 불필요한 문자가 있어서 자동으로 정리했어요.")
     # 텔레그램 한 메시지는 최대 4096자 -> 종목 블록 단위로 나눠 보냄
     chunks, cur = [], ""
     for block in text.split("\n\n"):
@@ -70,7 +112,9 @@ def send_telegram(text: str) -> bool:
         )
         if not resp.ok:
             print(f"[오류] 텔레그램 전송 실패: {resp.status_code} {resp.text}")
+            _diagnose(token, chat_id)
             ok = False
+            break
     if ok:
         print("[알림] 텔레그램 전송 완료")
     return ok
