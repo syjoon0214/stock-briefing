@@ -35,7 +35,8 @@ def resolve_symbol(market: str, item: str) -> tuple[str, str]:
     except Exception as e:  # 목록 조회가 깨져도 코드로 적은 종목은 계속 진행
         print(f"[경고] KRX 종목 목록 조회 실패: {e}")
 
-    if re.fullmatch(r"\d{6}", item):
+    if re.fullmatch(r"\d{4}[0-9A-Z]{2}", item.upper()):
+        item = item.upper()
         name = item
         if listing is not None:
             hit = listing[listing["Code"] == item]
@@ -52,17 +53,57 @@ def resolve_symbol(market: str, item: str) -> tuple[str, str]:
     return hit.iloc[0]["Code"], item
 
 
-def fetch_ohlcv(code: str, days: int) -> pd.DataFrame:
-    """일봉 OHLCV를 가져온다. 컬럼: Open High Low Close Volume, 인덱스: 날짜."""
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+
+
+def _fetch_kr_naver(code: str, days: int) -> pd.DataFrame:
+    """국내 종목: 네이버 차트 데이터에서 필요한 기간만 가져온다 (전체 기록을 받지 않아 빠름)."""
+    import requests
+    from io import StringIO
+
+    count = int(days * 252 / 365) + 30
+    r = requests.get("https://fchart.stock.naver.com/sise.nhn",
+                     params={"timeframe": "day", "count": count, "requestType": 0, "symbol": code},
+                     headers=_UA, timeout=20)
+    r.raise_for_status()
+    rows = re.findall(r'<item data="(.*?)"\s*/>', r.text)
+    if not rows:
+        raise ValueError(f"{code}: 데이터 없음")
+    df = pd.read_csv(StringIO("\n".join(rows)), sep="|", header=None, dtype={0: str},
+                     names=["Date", "Open", "High", "Low", "Close", "Volume"])
+    df["Date"] = pd.to_datetime(df["Date"], format="%Y%m%d")
+    return df.set_index("Date")
+
+
+def fetch_ohlcv(code: str, days: int, retries: int = 3) -> pd.DataFrame:
+    """일봉 OHLCV를 가져온다. 컬럼: Open High Low Close Volume, 인덱스: 날짜.
+    일시적인 접속 오류에 대비해 몇 번 다시 시도한다."""
+    import time
     import FinanceDataReader as fdr
 
     start = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
-    df = fdr.DataReader(code, start)
-    if df is None or df.empty:
-        raise ValueError(f"{code}: 데이터가 비어 있음")
-    df = df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
-    df.index = pd.to_datetime(df.index)
-    return df.sort_index()
+    last_err = None
+    for attempt in range(retries):
+        try:
+            if re.fullmatch(r"\d{4}[0-9A-Z]{2}", code):   # 국내 종목 코드
+                try:
+                    df = _fetch_kr_naver(code, days)
+                except Exception:
+                    df = fdr.DataReader(code, start)
+            else:
+                df = fdr.DataReader(code, start)
+            if df is None or df.empty:
+                raise ValueError(f"{code}: 데이터가 비어 있음")
+            df = df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+            df = df[df["Close"] > 0]
+            df.index = pd.to_datetime(df.index)
+            df = df.sort_index()
+            return df[df.index >= start]
+        except Exception as e:
+            last_err = e
+            time.sleep(1.5 * (attempt + 1))
+    raise last_err
 
 
 def demo_ohlcv(seed: int, days: int, start_price: float) -> pd.DataFrame:

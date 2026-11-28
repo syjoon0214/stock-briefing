@@ -15,25 +15,51 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-  :root { --bg:#fff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb; --buy:#16a34a; --sell:#dc2626; --stop:#7f1d1d; }
+  :root { --bg:#fff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb; --buy:#16a34a; --sell:#dc2626; --stop:#7f1d1d; --up:#ef4444; --down:#3b82f6; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-         background:var(--bg); color:var(--fg); }
-  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+         background:var(--bg); color:var(--fg);
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   header { padding:14px 16px 6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  h1 { font-size:18px; margin:0; }
+  .muted { color:var(--muted); font-size:13px; }
+  .spacer { flex:1; }
   .hbtn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer; color:var(--fg); }
   .hbtn.primary { background:var(--fg); color:#fff; border-color:var(--fg); }
-  .spacer { flex:1; }
   .notice { margin:4px 16px; padding:8px 12px; border-radius:8px; background:#eff6ff; font-size:13px; display:none; }
   .notice.show { display:block; }
   .notice.offline { background:#fef2f2; }
-  h1 { font-size:18px; margin:0; }
-  .muted { color:var(--muted); font-size:13px; }
-  .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:6px 16px; }
-  .tab { border:1px solid var(--line); background:#f9fafb; border-radius:999px; padding:6px 12px;
-         font-size:14px; cursor:pointer; }
+
+  /* 검색 */
+  .search { position:relative; padding:4px 16px 2px; }
+  .search input { width:100%; font-size:16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; outline:none; }
+  .search input:focus { border-color:#9ca3af; }
+  .results { position:absolute; left:16px; right:16px; top:calc(100% + 2px); background:#fff; border:1px solid var(--line);
+             border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.08); max-height:60vh; overflow:auto; z-index:20; display:none; }
+  .results.show { display:block; }
+  .row { display:flex; align-items:center; gap:8px; padding:9px 12px; border-bottom:1px solid #f3f4f6; cursor:pointer; }
+  .row:last-child { border-bottom:0; }
+  .row:hover, .row.sel { background:#f9fafb; }
+  .row .nm { flex:1; min-width:0; }
+  .row .nm b { font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .nm small { color:var(--muted); font-size:12px; }
+  .row .px { text-align:right; font-variant-numeric: tabular-nums; font-size:14px; }
+  .row .px small { display:block; font-size:12px; }
+  .star { border:0; background:none; font-size:20px; cursor:pointer; padding:2px 4px; color:#d1d5db; line-height:1; }
+  .star.on { color:#f59e0b; }
+  .up { color:var(--up); } .down { color:var(--down); }
+
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px 4px; }
+  .tab { border:1px solid var(--line); background:#f9fafb; border-radius:999px; padding:6px 12px; font-size:14px; cursor:pointer; color:var(--fg); }
   .tab.active { background:var(--fg); color:#fff; border-color:var(--fg); }
-  .tab.err { color:var(--sell); }
+  .tab.pending { border-style:dashed; color:var(--muted); }
+  .tab.temp { border-color:#93c5fd; }
+
+  .title { display:flex; align-items:center; gap:10px; padding:6px 16px 0; flex-wrap:wrap; }
+  .title h2 { font-size:18px; margin:0; }
+  .wbtn { border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer; }
+  .wbtn.on { background:#fffbeb; border-color:#fcd34d; }
+
   .panel { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; padding:8px 16px; }
   .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
   .card .k { font-size:12px; color:var(--muted); margin-bottom:4px; }
@@ -47,6 +73,21 @@
   #main { height:460px; margin:0 8px; } #rsi { height:150px; margin:0 8px; }
   footer { padding:10px 16px 24px; font-size:12px; color:var(--muted); }
   .error { padding:16px; color:var(--sell); }
+  .info { padding:16px; color:var(--muted); font-size:14px; }
+
+  /* 설정 */
+  .sheet { display:none; margin:6px 16px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fafafa; font-size:14px; }
+  .sheet.show { display:block; }
+  .sheet h3 { margin:0 0 6px; font-size:15px; }
+  .sheet ol { margin:6px 0; padding-left:20px; color:#374151; } .sheet li { margin:3px 0; }
+  .sheet input { width:100%; font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; margin:6px 0; }
+  .sheet .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  #status { margin-top:6px; font-size:13px; }
+  .toast { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+           background:#111827; color:#fff; padding:10px 14px; border-radius:10px; font-size:14px; max-width:92vw;
+           display:none; z-index:50; box-shadow:0 8px 24px rgba(0,0,0,.2); }
+  .toast.show { display:block; }
+  .toast button { margin-left:8px; background:#fff; color:#111827; border:0; border-radius:6px; padding:4px 8px; font-size:13px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -55,98 +96,291 @@
   <span class="muted" id="updated"></span>
   <span class="spacer"></span>
   <button class="hbtn primary" id="installBtn" style="display:none">📲 앱 설치</button>
-  <button class="hbtn" id="refreshBtn" title="최신 결과 다시 불러오기">↻ 새로고침</button>
+  <button class="hbtn" id="refreshBtn" title="최신 결과 다시 불러오기">↻</button>
+  <button class="hbtn" id="settingsBtn" title="설정">⚙️</button>
 </header>
 <div class="notice offline" id="offline">인터넷 연결이 없어 마지막으로 저장된 결과를 보여주고 있어요.</div>
 <div class="notice" id="iosHint">
   홈 화면에 앱으로 추가하려면 사파리 아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b>를 누르세요.
   <button class="hbtn" id="iosHintClose" style="margin-left:6px">닫기</button>
 </div>
+
+<div class="sheet" id="settings">
+  <h3>⚙️ 관심종목을 앱에서 바꾸기 (GitHub 연결)</h3>
+  <div class="muted">관심종목(★)을 추가·해제하면 텔레그램 알림과 Claude 뉴스 브리핑 대상도 함께 바뀌어요.
+    이를 위해 저장소의 <code>watchlist.json</code>을 고칠 수 있는 GitHub 토큰이 한 번 필요해요.
+    토큰은 <b>이 기기에만</b> 저장되고, 다른 곳으로 보내지지 않아요 (GitHub에만 사용).</div>
+  <ol>
+    <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a> 열기 (Fine-grained token)</li>
+    <li>Token name: <code>stock-briefing-app</code>, Expiration: 원하는 기간</li>
+    <li>Repository access: <b>Only select repositories</b> → <code id="repoName">stock-briefing</code></li>
+    <li>Permissions → Repository permissions: <b>Contents: Read and write</b>, <b>Actions: Read and write</b></li>
+    <li>Generate token → 나온 토큰(github_pat_…)을 아래에 붙여넣기</li>
+  </ol>
+  <input id="tokenInput" type="password" placeholder="github_pat_..." autocomplete="off">
+  <div class="btns">
+    <button class="hbtn primary" id="tokenSave">저장하고 연결 확인</button>
+    <button class="hbtn" id="tokenRemove">토큰 지우기</button>
+    <button class="hbtn" id="runNow">▶ 지금 분석 실행</button>
+  </div>
+  <div id="status" class="muted"></div>
+</div>
+
+<div class="search">
+  <input id="q" type="search" placeholder="종목 검색 (예: 카카오, 035720, TSLA, Apple)" autocomplete="off" enterkeyhint="search">
+  <div class="results" id="results"></div>
+</div>
 <div class="tabs" id="tabs"></div>
+<div class="title" id="title"></div>
 <div class="panel" id="panel"></div>
 <div class="signals" id="signals"></div>
 <div class="legend" id="legend"></div>
 <div id="main"></div>
 <div id="rsi"></div>
 <footer>
+  ★ = 관심종목 (텔레그램·Claude 브리핑 대상). 검색은 국내 상장 전체와 미국 S&amp;P500·나스닥100 종목이에요.
   초록 점선 = 매수 검토 구간, 빨간 점선 = 매도 검토 구간, 진한 실선 = 손절 기준.
   ▲▼ = 이 구간 전략을 과거에 적용했을 때의 매수·매도 지점(장중 가격 기준, 수수료 제외). 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
 </footer>
+<div class="toast" id="toast"></div>
 
 <script>
 const COLORS = { MA20:"#f59e0b", MA60:"#3b82f6", MA120:"#8b5cf6", MA5:"#ec4899", MA10:"#14b8a6",
                  BB_UP:"#9ca3af", BB_MID:"#9ca3af", BB_LOW:"#9ca3af", RSI:"#7c3aed" };
 const PALETTE = ["#f59e0b","#3b82f6","#8b5cf6","#ec4899","#14b8a6","#84cc16"];
-let summary = null, mainChart = null, rsiChart = null;
-
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (x, m) => x == null ? "-" :
   (m === "KR" ? Math.round(x).toLocaleString("ko-KR") : Number(x).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}));
+const sg = x => (x > 0 ? "+" : "") + x;
+const safeName = c => String(c).replace(/[^0-9A-Za-z._-]/g, "_");
+const isKrCode = c => /^\d{4}[0-9A-Z]{2}$/.test(c);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
+// 저장소 이름: syjoon0214.github.io/stock-briefing → syjoon0214/stock-briefing
+const REPO = location.hostname.endsWith("github.io")
+  ? `${location.hostname.split(".")[0]}/${location.pathname.split("/").filter(Boolean)[0] || ""}`
+  : (store.get("repoOverride") || "syjoon0214/stock-briefing");
+$("repoName").textContent = REPO.split("/")[1];
+
+let summary = null, mainChart = null, rsiChart = null;
+let index = null;                 // 검색 색인 {code: {code,name,market,exch,close,chg,rsi}}
+let watch = { KR: [], US: [] };   // 관심종목 (watchlist.json)
+let current = null;               // 지금 보고 있는 종목 코드
+let tempCode = null;              // 검색해서 연 (관심종목이 아닌) 종목
+
+// ---------------------------------------------------------------- 시작
 async function init() {
-  let resp;
   try {
-    resp = await fetch("data/summary.json", {cache:"no-store"});
-  } catch (e) {
-    $("offline").classList.add("show");
-    $("tabs").innerHTML = '<div class="error">인터넷 연결을 확인한 뒤 ↻ 새로고침을 눌러 주세요.</div>';
-    return;
-  }
-  if (!resp.ok) {
-    $("tabs").innerHTML = '<div class="error">아직 분석 결과가 없어요. GitHub Actions에서 한 번 실행해 주세요.</div>';
-    return;
-  }
-  summary = await resp.json();
-  $("updated").textContent = `분석 시각 ${summary.generated_at.replace("T"," ").slice(0,16)} (KST)` + (summary.demo ? " · 데모 데이터" : "");
-  summary.stocks.forEach((s, i) => {
-    const b = document.createElement("button");
-    b.className = "tab" + (s.error ? " err" : "");
-    b.textContent = s.name;
-    b.onclick = () => select(i);
-    $("tabs").appendChild(b);
-  });
-  const first = summary.stocks.findIndex(s => !s.error);
-  select(first < 0 ? 0 : first);
+    const r = await fetch("data/summary.json", {cache:"no-store"});
+    if (r.ok) summary = await r.json();
+  } catch (e) { $("offline").classList.add("show"); }
+  if (summary) $("updated").textContent = `분석 ${summary.generated_at.replace("T"," ").slice(5,16)}` + (summary.demo ? " · 데모" : "");
+
+  watch = summaryWatch();
+  await loadWatch();
+  renderTabs();
+  const first = allWatchCodes()[0];
+  if (first) openStock(first); else $("panel").innerHTML = '<div class="info">위 검색창에서 종목을 찾아 ☆를 눌러 관심종목을 추가해 보세요.</div>';
+  loadIndex();
 }
 
+function summaryWatch() {
+  const w = { KR: [], US: [] };
+  (summary?.stocks || []).forEach(s => w[s.market]?.push(s.code));
+  return w;
+}
+const allWatchCodes = () => [...watch.KR, ...watch.US];
+const isWatched = code => allWatchCodes().includes(code);
+
+async function loadWatch() {
+  // 토큰이 있으면 GitHub에서 최신 목록, 없으면 공개 파일 (몇 분 늦을 수 있음)
+  try {
+    if (store.get("ghToken")) { watch = normWatch((await ghGetWatch()).data); return; }
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/watchlist.json?t=${Date.now()}`);
+    if (r.ok) watch = normWatch(await r.json());
+  } catch (e) { /* summary 기준 유지 */ }
+}
+const normWatch = w => ({ KR: (w.KR || []).map(String), US: (w.US || []).map(String) });
+
+async function loadIndex() {
+  try {
+    const r = await fetch("data/index.json");
+    if (!r.ok) return;
+    const j = await r.json();
+    index = {};
+    j.rows.forEach(([code, name, market, exch, close, chg, rsi]) =>
+      index[code] = { code, name, market, exch, close, chg, rsi, key: (name + " " + code).toLowerCase() });
+    renderTabs();
+    if ($("q").value) search();
+  } catch (e) {}
+}
+
+function nameOf(code) {
+  return index?.[code]?.name || summary?.stocks.find(s => s.code === code)?.name || code;
+}
+
+// ---------------------------------------------------------------- 관심종목 탭
+function renderTabs() {
+  const tabs = $("tabs"); tabs.innerHTML = "";
+  const analyzed = new Set((summary?.stocks || []).filter(s => !s.error).map(s => s.code));
+  const add = (code, cls, label) => {
+    const b = document.createElement("button");
+    b.className = "tab " + cls + (code === current ? " active" : "");
+    b.textContent = label;
+    b.onclick = () => openStock(code);
+    tabs.appendChild(b);
+  };
+  allWatchCodes().forEach(code => {
+    const pending = !analyzed.has(code) && !index?.[code];
+    add(code, pending ? "pending" : "", "★ " + nameOf(code) + (pending ? " (분석 대기)" : ""));
+  });
+  if (tempCode && !isWatched(tempCode)) add(tempCode, "temp", "🔍 " + nameOf(tempCode));
+}
+
+// ---------------------------------------------------------------- 검색
+let selIdx = -1, lastHits = [];
+function search() {
+  const q = $("q").value.trim().toLowerCase();
+  const box = $("results");
+  if (!q) { box.classList.remove("show"); return; }
+  if (!index) { box.innerHTML = '<div class="info">검색 목록을 불러오는 중이에요… (첫 전체 분석 전이면 관심종목만 보여요)</div>'; box.classList.add("show"); return; }
+
+  const exact = [], starts = [], contains = [];
+  for (const it of Object.values(index)) {
+    const n = it.name.toLowerCase(), c = it.code.toLowerCase();
+    if (c === q || n === q) exact.push(it);
+    else if (n.startsWith(q) || c.startsWith(q)) starts.push(it);
+    else if (it.key.includes(q)) contains.push(it);
+    if (exact.length + starts.length > 60) break;
+  }
+  lastHits = [...exact, ...starts, ...contains].slice(0, 30);
+  selIdx = -1;
+  let html = lastHits.map((it, i) => {
+    const cls = it.chg > 0 ? "up" : it.chg < 0 ? "down" : "";
+    return `<div class="row" data-i="${i}">
+      <div class="nm"><b>${esc(it.name)}</b><small>${esc(it.code)} · ${esc(it.exch || (it.market === "KR" ? "국내" : "미국"))}</small></div>
+      <div class="px">${fmt(it.close, it.market)}<small class="${cls}">${it.chg == null ? "" : sg(it.chg) + "%"}</small></div>
+      <button class="star ${isWatched(it.code) ? "on" : ""}" data-star="${esc(it.code)}" title="관심종목">${isWatched(it.code) ? "★" : "☆"}</button>
+    </div>`;
+  }).join("");
+  // 목록에 없는 미국 티커도 관심종목으로 추가할 수 있게
+  const tk = $("q").value.trim().toUpperCase();
+  if (/^[A-Z][A-Z0-9.\-]{0,9}$/.test(tk) && !index[tk.replace(".", "-")]) {
+    html += `<div class="row" data-addus="${esc(tk)}"><div class="nm"><b>‘${esc(tk)}’ 미국 티커로 관심종목 추가</b>
+      <small>검색 목록(S&amp;P500·나스닥100)에 없는 종목은 관심종목으로 추가하면 다음 분석부터 볼 수 있어요</small></div>
+      <button class="star" data-addus="${esc(tk)}">☆</button></div>`;
+  }
+  box.innerHTML = html || '<div class="info">검색 결과가 없어요.</div>';
+  box.classList.add("show");
+}
+
+$("q").addEventListener("input", search);
+$("q").addEventListener("focus", () => { if ($("q").value) search(); });
+$("q").addEventListener("keydown", e => {
+  const rows = [...$("results").querySelectorAll(".row[data-i]")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    selIdx = Math.max(0, Math.min(rows.length - 1, selIdx + (e.key === "ArrowDown" ? 1 : -1)));
+    rows.forEach((r, i) => r.classList.toggle("sel", i === selIdx));
+  } else if (e.key === "Enter") {
+    const it = lastHits[selIdx >= 0 ? selIdx : 0];
+    if (it) pick(it.code);
+  } else if (e.key === "Escape") { $("results").classList.remove("show"); }
+});
+$("results").addEventListener("click", e => {
+  const star = e.target.closest("[data-star]"), addus = e.target.closest("[data-addus]"), row = e.target.closest(".row[data-i]");
+  if (star) { e.stopPropagation(); const it = index[star.dataset.star]; toggleWatch(it.code, it.market, it.name); return; }
+  if (addus) { toggleWatch(addus.dataset.addus.replace(".", "-"), "US", addus.dataset.addus); return; }
+  if (row) pick(lastHits[+row.dataset.i].code);
+});
+document.addEventListener("click", e => { if (!e.target.closest(".search")) $("results").classList.remove("show"); });
+
+function pick(code) {
+  $("results").classList.remove("show");
+  $("q").value = ""; $("q").blur();
+  if (!isWatched(code)) tempCode = code;
+  openStock(code);
+}
+
+// ---------------------------------------------------------------- 종목 화면
 function card(cls, k, v, s="") {
   return `<div class="card ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
 }
 
-async function select(i) {
-  [...$("tabs").children].forEach((b, j) => b.classList.toggle("active", i === j));
-  const s = summary.stocks[i];
-  $("panel").innerHTML = ""; $("signals").innerHTML = ""; $("legend").innerHTML = "";
-  $("main").innerHTML = ""; $("rsi").innerHTML = "";
-  if (s.error) { $("panel").innerHTML = `<div class="error">${s.name}: 분석 실패 — ${s.error}</div>`; return; }
+function renderTitle(code, name, sub) {
+  const on = isWatched(code);
+  $("title").innerHTML = `<h2>${esc(name)}</h2><span class="muted">${esc(sub)}</span>
+    <button class="wbtn ${on ? "on" : ""}" id="watchBtn">${on ? "★ 관심종목" : "☆ 관심종목 추가"}</button>`;
+  $("watchBtn").onclick = () => {
+    const market = index?.[code]?.market || (isKrCode(code) ? "KR" : "US");
+    toggleWatch(code, market, name);
+  };
+}
 
-  const m = s.market, lv = s.levels, bt = s.backtest;
+async function openStock(code) {
+  current = code; renderTabs();
+  ["panel","signals","legend","main","rsi"].forEach(id => $(id).innerHTML = "");
+  const it = index?.[code];
+  renderTitle(code, nameOf(code), `${code}${it?.exch ? " · " + it.exch : ""}`);
+
+  const err = summary?.stocks.find(s => s.code === code && s.error);
+  let d = null;
+  try {
+    const r = await fetch(`data/${safeName(code)}.json`, {cache:"no-store"});
+    if (r.ok) d = await r.json();
+  } catch (e) {}
+  if (current !== code) return;  // 그 사이 다른 종목을 눌렀으면 중단
+  if (!d) {
+    $("panel").innerHTML = err
+      ? `<div class="error">분석 실패 — ${esc(err.error)}</div>`
+      : `<div class="info">아직 분석 결과가 없는 종목이에요. ${isWatched(code)
+          ? "다음 분석(평일 16:00) 또는 ⚙️ → ▶ 지금 분석 실행 후 볼 수 있어요."
+          : "☆ 관심종목에 추가하면 다음 분석부터 볼 수 있어요."}</div>`;
+    return;
+  }
+  if (d.v !== 2) d = upgrade(d);
+  const meta = d.meta;
+  renderTitle(code, meta.name || nameOf(code), `${code}${meta.exch ? " · " + meta.exch : ""} · ${meta.levels.date} 기준`);
+  renderPanel(meta);
+  draw(d, meta.market);
+}
+
+// 예전 형식(v1) 파일도 열 수 있게 변환
+function upgrade(d) {
+  const t = d.candles.map(c => c.time), pick = k => d.candles.map(c => c[k]);
+  const lines = {};
+  Object.entries(d.lines).forEach(([k, arr]) => { const m = new Map(arr.map(x => [x.time, x.value])); lines[k] = t.map(x => m.get(x) ?? null); });
+  return { v: 2, meta: d.meta, t, o: pick("open"), h: pick("high"), l: pick("low"), c: pick("close"),
+           vol: d.volume.map(x => x.value), lines,
+           trades: (d.trades || []).map(x => [x.entry_date, x.exit_date, x.return_pct]) };
+}
+
+function renderPanel(meta) {
+  const m = meta.market, lv = meta.levels, bt = meta.backtest || {};
   const chg = lv.change_pct >= 0 ? `+${lv.change_pct}%` : `${lv.change_pct}%`;
-  let html = card("", `종가 (${lv.date})`, fmt(lv.close, m), `${chg} · ${lv.trend || ""}`);
+  let html = card("", `종가 (${lv.date})`, fmt(lv.close, m), `${chg} · ${esc(lv.trend || "")}`);
   html += card("", "RSI", lv.rsi ?? "-", `볼린저 위치 ${lv.bb_pctb ?? "-"} (0=하단, 1=상단)`);
-  if (lv.buy_zone)  html += card("buy",  "매수 검토 구간", `${fmt(lv.buy_zone.low, m)} ~ ${fmt(lv.buy_zone.high, m)}`, lv.buy_zone.basis.join(" + "));
-  if (lv.sell_zone) html += card("sell", "매도 검토 구간", `${fmt(lv.sell_zone.low, m)} ~ ${fmt(lv.sell_zone.high, m)}`, lv.sell_zone.basis.join(" + "));
+  if (lv.buy_zone)  html += card("buy",  "매수 검토 구간", `${fmt(lv.buy_zone.low, m)} ~ ${fmt(lv.buy_zone.high, m)}`, esc(lv.buy_zone.basis.join(" + ")));
+  if (lv.sell_zone) html += card("sell", "매도 검토 구간", `${fmt(lv.sell_zone.low, m)} ~ ${fmt(lv.sell_zone.high, m)}`, esc(lv.sell_zone.basis.join(" + ")));
   if (lv.stop)      html += card("stop", "손절 기준", fmt(lv.stop, m), "매수 구간 하단 − ATR");
-  const sg = x => (x > 0 ? "+" : "") + x;
   if (bt.trades) {
     const rs = bt.reasons || {};
-    html += card("", `구간 전략 과거 ${bt.years || 2}년`, `승률 ${bt.win_rate}% · 누적 ${sg(bt.total_return)}%`,
-      `${bt.trades}회 (익절 ${rs["익절"] || 0} · 손절 ${rs["손절"] || 0} · 만료 ${rs["기간 만료"] || 0}) · 평균 ${sg(bt.avg_return)}% · 최저 ${bt.worst}%` +
+    html += card("", `구간 전략 과거 ${bt.years || 2}년`,
+      bt.total_return != null ? `승률 ${bt.win_rate}% · 누적 ${sg(bt.total_return)}%` : `승률 ${bt.win_rate}%`,
+      `${bt.trades}회` + (bt.reasons ? ` (익절 ${rs["익절"] || 0} · 손절 ${rs["손절"] || 0} · 만료 ${rs["기간 만료"] || 0})` : "") +
+      ` · 평균 ${sg(bt.avg_return)}% · 최저 ${bt.worst}%` +
       (bt.buy_hold_pct != null ? `<br>같은 기간 그냥 보유 ${sg(bt.buy_hold_pct)}%` : "") +
       (bt.trades < 5 ? "<br>거래가 적어 참고만 하세요" : ""));
-  } else {
+  } else if (bt.trades === 0) {
     html += card("", `구간 전략 과거 ${bt.years || 2}년`, "진입 없음", "매수 구간까지 내려온 적이 없어요");
   }
   if (bt.open_trade)
     html += card("", "구간 전략 현재 보유 중", `${sg(bt.open_trade.return_now_pct)}%`,
       `${bt.open_trade.entry_date} 매수 · 목표 ${fmt(bt.open_trade.target, m)} · 손절 ${fmt(bt.open_trade.stop, m)}`);
   $("panel").innerHTML = html;
-  $("signals").innerHTML = lv.signals.length ? "오늘의 신호: " + lv.signals.map(x => `<span class="chip">${x}</span>`).join("") : "";
-
-  let d;
-  try { d = await (await fetch(`data/${encodeURIComponent(s.code)}.json`, {cache:"no-store"})).json(); }
-  catch (e) { $("main").innerHTML = '<div class="error">차트 데이터를 불러오지 못했어요.</div>'; return; }
-  draw(d, m);
+  $("signals").innerHTML = lv.signals?.length ? "오늘의 신호: " + lv.signals.map(x => `<span class="chip">${esc(x)}</span>`).join("") : "";
 }
 
 function draw(d, market) {
@@ -160,34 +394,33 @@ function draw(d, market) {
     localization: { locale:"ko-KR" },
     autoSize: true,
   };
-  // 가격 축에 천 단위 쉼표 (국내: 179,500 / 해외: 358.54)
   mainChart = LightweightCharts.createChart($("main"),
-    { ...base, localization: { locale:"ko-KR", priceFormatter: (p) => fmt(p, market) } });
+    { ...base, localization: { locale:"ko-KR", priceFormatter: (p) => fmt(p, market) } });  // 가격 축 천 단위 쉼표
   rsiChart = LightweightCharts.createChart($("rsi"), base);
 
+  const T = d.t;
   const candle = mainChart.addCandlestickSeries({
     upColor:"#ef4444", downColor:"#3b82f6", borderUpColor:"#ef4444", borderDownColor:"#3b82f6",
     wickUpColor:"#ef4444", wickDownColor:"#3b82f6", priceFormat,
   });  // 한국식: 상승 빨강, 하락 파랑
-  candle.setData(d.candles);
+  candle.setData(T.map((t, i) => ({ time:t, open:d.o[i], high:d.h[i], low:d.l[i], close:d.c[i] })));
 
   const vol = mainChart.addHistogramSeries({ priceScaleId:"vol", priceFormat:{type:"volume"}, color:"#cbd5e1" });
   vol.priceScale().applyOptions({ scaleMargins:{ top:0.82, bottom:0 } });
-  vol.setData(d.volume);
+  vol.setData(T.map((t, i) => ({ time:t, value:d.vol[i] ?? 0 })));
 
-  let p = 0;
-  Object.entries(d.lines).forEach(([name, data]) => {
+  const series = arr => T.map((t, i) => arr[i] == null ? { time:t } : { time:t, value:arr[i] });
+  let p = 0, legend = "";
+  Object.entries(d.lines).forEach(([name, arr]) => {
     if (name === "RSI") return;
     const isBB = name.startsWith("BB_");
     const color = COLORS[name] || PALETTE[p++ % PALETTE.length];
-    const s = mainChart.addLineSeries({
-      color, lineWidth: isBB ? 1 : 2, priceFormat,
-      lineStyle: isBB && name !== "BB_MID" ? 0 : (name === "BB_MID" ? 2 : 0),
+    mainChart.addLineSeries({
+      color, lineWidth: isBB ? 1 : 2, priceFormat, lineStyle: name === "BB_MID" ? 2 : 0,
       priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false,
-    });
-    s.setData(data);
+    }).setData(series(arr));
     if (name !== "BB_MID" && name !== "BB_LOW")
-      $("legend").innerHTML += `<span><i style="background:${color}"></i>${name === "BB_UP" ? "볼린저밴드" : name.replace("MA","") + "일선"}</span>`;
+      legend += `<span><i style="background:${color}"></i>${name === "BB_UP" ? "볼린저밴드" : name.replace("MA","") + "일선"}</span>`;
   });
 
   const lv = d.meta.levels;
@@ -196,78 +429,158 @@ function draw(d, market) {
   if (lv.sell_zone) { pl(lv.sell_zone.low, "#dc2626", "매도↓"); pl(lv.sell_zone.high, "#dc2626", "매도↑"); }
   if (lv.stop) pl(lv.stop, "#7f1d1d", "손절", 0);
 
+  // 매수는 화살표만, 매도는 수익률만 (글자 겹침 방지)
   const markers = [];
-  d.trades.forEach(t => {
-    // 거래가 많아 글자가 겹치지 않도록 매수는 화살표만, 매도는 수익률만 표시
-    markers.push({ time:t.entry_date, position:"belowBar", color:"#16a34a", shape:"arrowUp", size:0.8 });
-    markers.push({ time:t.exit_date, position:"aboveBar", color: t.return_pct >= 0 ? "#dc2626" : "#6b7280",
-                   shape:"arrowDown", size:0.8, text:`${t.return_pct > 0 ? "+" : ""}${t.return_pct}%` });
+  (d.trades || []).forEach(([entry, exit, ret]) => {
+    markers.push({ time:entry, position:"belowBar", color:"#16a34a", shape:"arrowUp", size:0.8 });
+    markers.push({ time:exit, position:"aboveBar", color: ret >= 0 ? "#dc2626" : "#6b7280", shape:"arrowDown", size:0.8, text:`${sg(ret)}%` });
   });
-  markers.sort((a, b) => a.time < b.time ? -1 : 1);
+  markers.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
   candle.setMarkers(markers);
 
-  // RSI: 캔들과 같은 날짜 축을 쓰도록 빈 칸(whitespace)까지 채움
-  const rsiMap = new Map((d.lines.RSI || []).map(x => [x.time, x.value]));
   const rsi = rsiChart.addLineSeries({ color:COLORS.RSI, lineWidth:2, priceLineVisible:false });
-  rsi.setData(d.candles.map(c => rsiMap.has(c.time) ? {time:c.time, value:rsiMap.get(c.time)} : {time:c.time}));
+  rsi.setData(series(d.lines.RSI || []));
   rsi.createPriceLine({ price:70, color:"#dc2626", lineWidth:1, lineStyle:2, title:"70" });
   rsi.createPriceLine({ price:30, color:"#16a34a", lineWidth:1, lineStyle:2, title:"30" });
-  $("legend").innerHTML += `<span><i style="background:${COLORS.RSI}"></i>RSI (아래 차트)</span>`;
+  $("legend").innerHTML = legend + `<span><i style="background:${COLORS.RSI}"></i>RSI (아래 차트)</span>`;
 
-  // 두 차트 확대/스크롤 동기화
-  let syncing = false;
+  let syncing = false;  // 두 차트 확대/스크롤 동기화
   const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
     if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
   });
   link(mainChart, rsiChart); link(rsiChart, mainChart);
-  mainChart.timeScale().setVisibleLogicalRange({ from: d.candles.length - 120, to: d.candles.length + 3 });
+  mainChart.timeScale().setVisibleLogicalRange({ from: T.length - 120, to: T.length + 3 });
 }
+
+// ---------------------------------------------------------------- GitHub 연결 (관심종목 저장)
+const API = "https://api.github.com";
+function ghHeaders() {
+  return { "Authorization": `Bearer ${store.get("ghToken")}`, "Accept": "application/vnd.github+json",
+           "X-GitHub-Api-Version": "2022-11-28" };
+}
+const b64decode = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+const b64encode = s => { const b = new TextEncoder().encode(s); let x = ""; b.forEach(c => x += String.fromCharCode(c)); return btoa(x); };
+
+async function ghGetWatch() {
+  const r = await fetch(`${API}/repos/${REPO}/contents/watchlist.json?ref=main&t=${Date.now()}`, { headers: ghHeaders(), cache:"no-store" });
+  if (r.status === 404) return { data: { KR: [], US: [] }, sha: null };
+  if (!r.ok) throw ghError(r.status);
+  const j = await r.json();
+  return { data: JSON.parse(b64decode(j.content)), sha: j.sha };
+}
+
+async function ghPutWatch(data, sha, message) {
+  const body = { message, content: b64encode(JSON.stringify(data, null, 2) + "\n"), branch: "main" };
+  if (sha) body.sha = sha;
+  const r = await fetch(`${API}/repos/${REPO}/contents/watchlist.json`, { method:"PUT", headers: ghHeaders(), body: JSON.stringify(body) });
+  if (!r.ok) throw ghError(r.status);
+}
+
+function ghError(status) {
+  const msg = { 401: "토큰이 올바르지 않거나 만료됐어요. ⚙️에서 다시 등록해 주세요.",
+                403: "토큰 권한이 부족해요. Contents·Actions를 Read and write로 설정했는지 확인해 주세요.",
+                404: "저장소를 찾지 못했어요. 토큰의 Repository access에 이 저장소를 선택했는지 확인해 주세요.",
+                409: "다른 곳에서 동시에 바뀌었어요. 잠시 후 다시 시도해 주세요.",
+                422: "요청 형식 오류예요. 잠시 후 다시 시도해 주세요." }[status] || `GitHub 오류 (${status})`;
+  const e = new Error(msg); e.status = status; return e;
+}
+
+async function toggleWatch(code, market, name) {
+  if (!store.get("ghToken")) {
+    $("settings").classList.add("show");
+    $("status").textContent = "관심종목을 바꾸려면 먼저 GitHub 토큰을 등록해 주세요.";
+    $("settings").scrollIntoView({ behavior:"smooth" });
+    return;
+  }
+  const adding = !isWatched(code);
+  toast(adding ? "추가하는 중…" : "해제하는 중…");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, sha } = await ghGetWatch();
+      const w = normWatch(data);
+      if (adding) { if (!w[market].includes(code)) w[market].push(code); }
+      else { w.KR = w.KR.filter(c => c !== code); w.US = w.US.filter(c => c !== code); }
+      await ghPutWatch(w, sha, `${adding ? "관심종목 추가" : "관심종목 해제"}: ${name} (${code})`);
+      watch = w;
+      if (adding && tempCode === code) tempCode = null;
+      renderTabs(); if (current === code) renderTitle(code, nameOf(code), $("title").querySelector(".muted")?.textContent || code);
+      if ($("results").classList.contains("show")) search();
+      toast(`${adding ? "★ 추가" : "해제"}했어요. 텔레그램·브리핑에는 다음 분석(평일 16:00)부터 반영돼요.`, "지금 분석", runNow);
+      return;
+    } catch (e) {
+      if (e.status === 409 && attempt === 0) continue;  // 동시에 바뀐 경우 한 번 다시 시도
+      toast(e.message || "저장하지 못했어요."); return;
+    }
+  }
+}
+
+async function runNow() {
+  if (!store.get("ghToken")) { $("settings").classList.add("show"); return; }
+  toast("분석 실행을 요청하는 중…");
+  try {
+    const r = await fetch(`${API}/repos/${REPO}/actions/workflows/daily.yml/dispatches`,
+      { method:"POST", headers: ghHeaders(), body: JSON.stringify({ ref:"main", inputs:{ universe:"false" } }) });
+    if (!r.ok) throw ghError(r.status);
+    toast("분석을 시작했어요. 2~3분 뒤 텔레그램 알림이 오고, 앱은 ↻ 새로고침하면 반영돼요.");
+  } catch (e) { toast(e.message); }
+}
+
+let toastTimer = null;
+function toast(msg, actionLabel, action) {
+  const t = $("toast");
+  t.innerHTML = esc(msg) + (actionLabel ? ` <button id="toastAct">${esc(actionLabel)}</button>` : "");
+  if (actionLabel) $("toastAct").onclick = () => { t.classList.remove("show"); action(); };
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), actionLabel ? 9000 : 4000);
+}
+
+// 설정 화면
+$("settingsBtn").onclick = () => {
+  $("settings").classList.toggle("show");
+  $("status").textContent = store.get("ghToken") ? "✅ 토큰이 저장돼 있어요." : "토큰이 아직 없어요.";
+};
+$("tokenSave").onclick = async () => {
+  const tk = $("tokenInput").value.trim();
+  if (!tk) { $("status").textContent = "토큰을 붙여넣어 주세요."; return; }
+  store.set("ghToken", tk); $("tokenInput").value = "";
+  $("status").textContent = "연결 확인 중…";
+  try {
+    const r = await fetch(`${API}/repos/${REPO}`, { headers: ghHeaders() });
+    if (!r.ok) throw ghError(r.status);
+    const j = await r.json();
+    if (!j.permissions?.push) throw ghError(403);
+    $("status").textContent = "✅ 연결됐어요. 이제 ☆를 눌러 관심종목을 추가·해제할 수 있어요.";
+    await loadWatch(); renderTabs();
+    setTimeout(() => $("settings").classList.remove("show"), 2500);
+  } catch (e) { store.set("ghToken", null); $("status").textContent = "❌ " + e.message; }
+};
+$("tokenRemove").onclick = () => { store.set("ghToken", null); $("status").textContent = "토큰을 지웠어요."; };
+$("runNow").onclick = runNow;
 
 init();
 
-// ===== 앱(PWA) 기능 =====
-// 1) 서비스워커 등록: 설치 가능 + 오프라인에서도 마지막 결과 보기
+// ---------------------------------------------------------------- 앱(PWA) 기능
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
-
-// 2) 설치 버튼 (안드로이드 크롬/삼성 인터넷, PC 크롬·엣지)
 let deferredPrompt = null;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  $("installBtn").style.display = "";
-});
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; $("installBtn").style.display = ""; });
 $("installBtn").onclick = async () => {
   if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
-  deferredPrompt = null;
-  $("installBtn").style.display = "none";
+  deferredPrompt.prompt(); await deferredPrompt.userChoice;
+  deferredPrompt = null; $("installBtn").style.display = "none";
 };
 window.addEventListener("appinstalled", () => { $("installBtn").style.display = "none"; });
 
-// 3) 아이폰 안내 (사파리는 설치 버튼이 없어서 방법을 알려줌)
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-let hintClosed = false;
-try { hintClosed = localStorage.getItem("iosHintClosed") === "1"; } catch (e) {}
-if (isIOS && !isStandalone && !hintClosed) $("iosHint").classList.add("show");
-$("iosHintClose").onclick = () => {
-  $("iosHint").classList.remove("show");
-  try { localStorage.setItem("iosHintClosed", "1"); } catch (e) {}
-};
+if (isIOS && !isStandalone && store.get("iosHintClosed") !== "1") $("iosHint").classList.add("show");
+$("iosHintClose").onclick = () => { $("iosHint").classList.remove("show"); store.set("iosHintClosed", "1"); };
 
-// 4) 새로고침 버튼 (앱 화면에는 브라우저 새로고침이 없어서 따로 둠)
 $("refreshBtn").onclick = () => location.reload();
-
-// 5) 오프라인 표시
 const updateOnline = () => $("offline").classList.toggle("show", !navigator.onLine);
-window.addEventListener("online", updateOnline);
-window.addEventListener("offline", updateOnline);
-updateOnline();
-
-// 6) 앱을 다시 열었을 때(백그라운드 → 화면) 6시간 이상 지난 화면이면 자동 새로고침
+window.addEventListener("online", updateOnline); window.addEventListener("offline", updateOnline); updateOnline();
 let openedAt = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && Date.now() - openedAt > 6 * 3600 * 1000) location.reload();
