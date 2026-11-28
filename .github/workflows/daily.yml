@@ -4,10 +4,15 @@ on:
   schedule:
     # 평일 16:00 (한국 시간) = 07:00 UTC. GitHub 예약 실행은 몇 분~수십 분 늦을 수 있음
     - cron: "0 7 * * 1-5"
-  workflow_dispatch:        # Actions 화면에서 "Run workflow" 버튼으로 수동 실행
+  workflow_dispatch:        # Actions 화면의 "Run workflow" 버튼, 또는 앱의 "지금 분석" 버튼
+    inputs:
+      universe:
+        description: "검색용 전체 종목도 분석 (30분 이상 걸림)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write           # 분석 결과를 저장소에 저장(커밋)하기 위한 권한
+  contents: write           # 분석 결과 저장 + 앱(gh-pages) 게시
 
 concurrency:
   group: daily-analysis
@@ -16,13 +21,17 @@ concurrency:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 150
+    env:
+      TZ: Asia/Seoul
+      GH_TOKEN: ${{ github.token }}
+      FULL: ${{ github.event_name == 'schedule' || inputs.universe }}
     steps:
       - name: 코드 가져오기
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Python 설치
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -30,11 +39,11 @@ jobs:
       - name: 라이브러리 설치
         run: pip install -r requirements.txt
 
-      - name: 분석 실행
+      # 1) 관심종목 먼저: 텔레그램 알림이 늦어지지 않게
+      - name: 관심종목 분석·알림
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TZ: Asia/Seoul
         run: python main.py
 
       - name: 결과 저장
@@ -42,5 +51,24 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/data results
-          git commit -m "분석 결과 $(TZ=Asia/Seoul date +%F)" || echo "변경 없음"
+          git commit -m "분석 결과 $(date +%F)" || echo "변경 없음"
+          git pull --rebase --autostash origin main
           git push
+
+      # 2) 앱 게시 (전날 전체 종목 결과 + 오늘 관심종목)
+      - name: 기존 앱 데이터 가져오기
+        run: |
+          mkdir -p _site
+          if git fetch -q --depth 1 origin gh-pages; then git archive FETCH_HEAD | tar -x -C _site; fi
+
+      - name: 앱 게시 (관심종목)
+        run: bash scripts/publish_site.sh _site
+
+      # 3) 검색용 전체 종목 (평일 예약 실행 때, 또는 수동 실행에서 체크했을 때)
+      - name: 전체 종목 분석
+        if: env.FULL == 'true'
+        run: python main.py --universe --out _site
+
+      - name: 앱 게시 (전체 종목)
+        if: env.FULL == 'true'
+        run: bash scripts/publish_site.sh _site
