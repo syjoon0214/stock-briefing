@@ -2,15 +2,31 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>주식 브리핑 차트</title>
+<!-- 앱(PWA) 설정 -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="주식브리핑">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
   :root { --bg:#fff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb; --buy:#16a34a; --sell:#dc2626; --stop:#7f1d1d; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
          background:var(--bg); color:var(--fg); }
-  header { padding:14px 16px 6px; display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 16px; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { padding:14px 16px 6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .hbtn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer; color:var(--fg); }
+  .hbtn.primary { background:var(--fg); color:#fff; border-color:var(--fg); }
+  .spacer { flex:1; }
+  .notice { margin:4px 16px; padding:8px 12px; border-radius:8px; background:#eff6ff; font-size:13px; display:none; }
+  .notice.show { display:block; }
+  .notice.offline { background:#fef2f2; }
   h1 { font-size:18px; margin:0; }
   .muted { color:var(--muted); font-size:13px; }
   .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:6px 16px; }
@@ -37,7 +53,15 @@
 <header>
   <h1>📈 주식 브리핑</h1>
   <span class="muted" id="updated"></span>
+  <span class="spacer"></span>
+  <button class="hbtn primary" id="installBtn" style="display:none">📲 앱 설치</button>
+  <button class="hbtn" id="refreshBtn" title="최신 결과 다시 불러오기">↻ 새로고침</button>
 </header>
+<div class="notice offline" id="offline">인터넷 연결이 없어 마지막으로 저장된 결과를 보여주고 있어요.</div>
+<div class="notice" id="iosHint">
+  홈 화면에 앱으로 추가하려면 사파리 아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b>를 누르세요.
+  <button class="hbtn" id="iosHintClose" style="margin-left:6px">닫기</button>
+</div>
 <div class="tabs" id="tabs"></div>
 <div class="panel" id="panel"></div>
 <div class="signals" id="signals"></div>
@@ -60,12 +84,19 @@ const fmt = (x, m) => x == null ? "-" :
   (m === "KR" ? Math.round(x).toLocaleString("ko-KR") : Number(x).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}));
 
 async function init() {
+  let resp;
   try {
-    summary = await (await fetch("data/summary.json", {cache:"no-store"})).json();
+    resp = await fetch("data/summary.json", {cache:"no-store"});
   } catch (e) {
+    $("offline").classList.add("show");
+    $("tabs").innerHTML = '<div class="error">인터넷 연결을 확인한 뒤 ↻ 새로고침을 눌러 주세요.</div>';
+    return;
+  }
+  if (!resp.ok) {
     $("tabs").innerHTML = '<div class="error">아직 분석 결과가 없어요. GitHub Actions에서 한 번 실행해 주세요.</div>';
     return;
   }
+  summary = await resp.json();
   $("updated").textContent = `분석 시각 ${summary.generated_at.replace("T"," ").slice(0,16)} (KST)` + (summary.demo ? " · 데모 데이터" : "");
   summary.stocks.forEach((s, i) => {
     const b = document.createElement("button");
@@ -118,7 +149,9 @@ function draw(d, market) {
     localization: { locale:"ko-KR" },
     autoSize: true,
   };
-  mainChart = LightweightCharts.createChart($("main"), base);
+  // 가격 축에 천 단위 쉼표 (국내: 179,500 / 해외: 358.54)
+  mainChart = LightweightCharts.createChart($("main"),
+    { ...base, localization: { locale:"ko-KR", priceFormatter: (p) => fmt(p, market) } });
   rsiChart = LightweightCharts.createChart($("rsi"), base);
 
   const candle = mainChart.addCandlestickSeries({
@@ -179,6 +212,54 @@ function draw(d, market) {
 }
 
 init();
+
+// ===== 앱(PWA) 기능 =====
+// 1) 서비스워커 등록: 설치 가능 + 오프라인에서도 마지막 결과 보기
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+// 2) 설치 버튼 (안드로이드 크롬/삼성 인터넷, PC 크롬·엣지)
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  $("installBtn").style.display = "";
+});
+$("installBtn").onclick = async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  $("installBtn").style.display = "none";
+};
+window.addEventListener("appinstalled", () => { $("installBtn").style.display = "none"; });
+
+// 3) 아이폰 안내 (사파리는 설치 버튼이 없어서 방법을 알려줌)
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let hintClosed = false;
+try { hintClosed = localStorage.getItem("iosHintClosed") === "1"; } catch (e) {}
+if (isIOS && !isStandalone && !hintClosed) $("iosHint").classList.add("show");
+$("iosHintClose").onclick = () => {
+  $("iosHint").classList.remove("show");
+  try { localStorage.setItem("iosHintClosed", "1"); } catch (e) {}
+};
+
+// 4) 새로고침 버튼 (앱 화면에는 브라우저 새로고침이 없어서 따로 둠)
+$("refreshBtn").onclick = () => location.reload();
+
+// 5) 오프라인 표시
+const updateOnline = () => $("offline").classList.toggle("show", !navigator.onLine);
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
+updateOnline();
+
+// 6) 앱을 다시 열었을 때(백그라운드 → 화면) 6시간 이상 지난 화면이면 자동 새로고침
+let openedAt = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - openedAt > 6 * 3600 * 1000) location.reload();
+});
 </script>
 </body>
 </html>
