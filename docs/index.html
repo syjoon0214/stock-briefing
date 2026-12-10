@@ -628,6 +628,8 @@ function fundBar(f) {   // 📊 분석 버튼 + 마지막 분석 시각 + 실적
   let h = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0">
     <button class="hbtn primary" id="fundRun">📊 ${f?.health ? "재무·실적 다시 분석" : "재무·실적 분석"}</button>
     <span class="small" id="fundStatus">${at ? `마지막 분석 ${esc(at)}` : "아직 분석한 적 없음"} · 누르면 1~2분 뒤 결과가 나와요</span></div>`;
+  if (f?.snap_error) h += `<div class="small" style="color:#b91c1c">컨센서스 기록 실패 (${esc(f.snap_err_at || "")}): ${esc(f.snap_error)}</div>`;
+  if (f?.health && f.source_errors?.length) h += `<div class="small">이번 분석에서 접속 실패한 출처: ${esc(f.source_errors.join(" / "))}</div>`;
   const E = f?.earn || {}, done = new Set((E.history || []).map(r => r.period));
   const fresh = Object.entries(E.track || {}).filter(([p, t]) => t.seen && !done.has(p));
   if (fresh.length) h += `<div class="ebox" style="background:#fff7ed;border-color:#fdba74">🔔 ${fresh.map(([p, t]) =>
