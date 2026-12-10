@@ -4,15 +4,22 @@
   python main.py                         # 관심종목 분석 + 텔레그램 알림 (빠름)
   python main.py --universe --out _site  # 검색용 전체 종목 분석 (오래 걸림)
   python main.py --demo                  # 인터넷 없이 가짜 데이터로 테스트 (--universe와 함께도 가능)
+  python main.py --fund 005930,AAPL      # 재무 건전성·실적 발표 분석 (앱의 📊 버튼 → fundamentals 워크플로)
 
 관심종목은 watchlist.json 에서 읽어요 (앱에서 추가·삭제하면 이 파일이 바뀜).
 환경변수 (없으면 텔레그램 전송 대신 화면에 출력): TELEGRAM_TOKEN, TELEGRAM_CHAT_ID
+선택 환경변수: EW_API_KEY (Earnings Whispers 위스퍼 넘버, 미국 종목)
+
+재무·실적 분석은 매일 돌지 않고 버튼을 누를 때만 실행돼요 (결과: docs/data/fin/종목코드.json).
+매일 하는 일은 '국내 관심종목의 발표 전 컨센서스 기록'뿐이에요 (분석·알림 없음).
+국내 컨센서스는 발표 뒤 사라져서, 미리 기록해 둬야 나중에 서프라이즈/쇼크를 판정할 수 있기 때문이에요.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -26,7 +33,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from src import data, indicators, levels, backtest, export, notify, universe  # noqa: E402
+from src import data, indicators, levels, backtest, export, notify, universe, fundamentals  # noqa: E402
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -70,6 +77,100 @@ def analyze_one(market: str, code: str, name: str, cfg: dict, out_dir: Path,
     return result
 
 
+# ---------------------------------------------------------------- 재무·실적 (버튼으로 실행)
+FIN_DIR = ROOT / "docs" / "data" / "fin"
+
+
+def fin_path(code: str) -> Path:
+    return FIN_DIR / f"{export.safe_name(code)}.json"
+
+
+def load_fin(code: str) -> dict | None:
+    return fundamentals.load_prev(code, [FIN_DIR], page_url())
+
+
+def run_fund(codes: list[str], cfg: dict, demo: bool) -> None:
+    """종목별 재무 건전성 + 실적 판정. 결과를 저장하고 텔레그램으로 한 통 보냄."""
+    whispers = fundamentals.load_whispers(ROOT)
+    results = []
+    for k, code in enumerate(codes):
+        market = "KR" if re.fullmatch(r"\d{4}[0-9A-Z]{2}", code) else "US"
+        name = code
+        try:
+            if market == "KR" and not demo:
+                name = data.resolve_symbol("KR", code)[1]
+        except Exception:
+            pass
+        prev = load_fin(code)
+        name = name if name != code else (prev or {}).get("name") or code
+        try:
+            df = (data.demo_ohlcv(k + 1, cfg["lookback_days"], 60000 if market == "KR" else 150) if demo
+                  else data.fetch_ohlcv(code, cfg["lookback_days"]))
+        except Exception as e:                # 주가가 없어도 재무 분석은 진행 (주가 반응만 빠짐)
+            print(f"[경고] {code} 주가 수집 실패: {e}")
+            df = None
+        try:
+            fin = (fundamentals.demo(market, code, name, df, cfg, k + 1) if demo else
+                   fundamentals.analyze(market, code, name, df, cfg, prev, whispers, use_ew=True))
+            if prev and prev.get("snap_at"):
+                fin["snap_at"] = prev["snap_at"]
+            export.write_json(fin_path(code), fin, compact=True)
+            r = {"market": market, "code": code, "name": name, "fund": fundamentals.brief(fin)}
+            print(f"[완료] {name} ({code}) 재무 {fin['health'].get('grade')}")
+        except Exception as e:
+            msg = str(e)[:200] or type(e).__name__
+            print(f"[실패] {name} ({code}) 재무·실적 분석: {msg}")
+            if not (prev and not prev.get("error")):   # 이전 기록이 있으면 지우지 않음
+                export.write_json(fin_path(code), {"v": 1, "code": code, "name": name, "market": market,
+                                                   "updated": datetime.now(KST).strftime("%Y-%m-%d"),
+                                                   "analyzed_at": datetime.now(KST).isoformat(timespec="minutes"),
+                                                   "error": msg}, compact=True)
+            r = {"market": market, "code": code, "name": name, "error": msg}
+        results.append(r)
+    notify.send_telegram(notify.build_fund_message(results, page_url()))
+
+
+def record_consensus(cfg: dict, wl: dict) -> None:
+    """국내 관심종목: 발표 전 컨센서스만 기록 (분석·알림 없음)."""
+    if not (cfg.get("fundamentals") or {}).get("snapshot", True):
+        return
+    whispers = fundamentals.load_whispers(ROOT)
+    for item in wl["KR"]:
+        try:
+            code, name = data.resolve_symbol("KR", item)
+            fin = fundamentals.snapshot(code, name, load_fin(code), whispers.get(code))
+            export.write_json(fin_path(code), fin, compact=True)
+            n = (fin.get("earn") or {}).get("next") or {}
+            print(f"[컨센서스 기록] {name} {n.get('period', '-')} 분기")
+        except Exception as e:
+            print(f"[컨센서스 기록 실패] {item}: {str(e)[:120]}")
+
+
+def attach_fund(results: list[dict]) -> None:
+    """summary.json(Claude 브리핑용)에 마지막으로 분석해 둔 재무·실적 요약을 붙임 (새로 분석하지는 않음)."""
+    for r in results:
+        if "error" in r:
+            continue
+        p = fin_path(r["code"])
+        if p.exists():
+            try:
+                fin = json.loads(p.read_text(encoding="utf-8"))
+                if fin.get("health"):
+                    r["fund"] = {**fundamentals.brief(fin), "analyzed_at": fin.get("analyzed_at")}
+            except Exception:
+                pass
+
+
+def cleanup_removed(codes: set[str]) -> None:
+    """관심종목에서 뺀 종목의 차트 파일을 docs 에서 삭제.
+    (남아 있으면 게시할 때 전체 종목 분석의 최신 결과를 옛 결과로 덮어씀. 재무 결과 data/fin 은 그대로 둠)"""
+    keep = {f"{export.safe_name(c)}.json" for c in codes} | {"summary.json", "index.json"}
+    for p in (ROOT / "docs" / "data").glob("*.json"):
+        if p.name not in keep:
+            p.unlink()
+            print(f"[정리] 관심종목에서 빠진 파일 삭제: {p.relative_to(ROOT)}")
+
+
 # ---------------------------------------------------------------- 관심종목
 def run_watchlist(cfg: dict, demo: bool) -> None:
     now = datetime.now(KST)
@@ -92,6 +193,7 @@ def run_watchlist(cfg: dict, demo: bool) -> None:
                 r = {"market": market, "code": str(item), "name": str(item), "error": str(e)}
             results.append(r)
 
+    attach_fund(results)
     summary = {
         "run_date": run_date,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -104,6 +206,11 @@ def run_watchlist(cfg: dict, demo: bool) -> None:
 
     msg = notify.build_message(results, run_date, page_url())
     notify.send_telegram(msg)
+
+    if not demo:
+        record_consensus(cfg, wl)
+        if results:
+            cleanup_removed({r["code"] for r in results} | {str(x) for x in wl["KR"] + wl["US"]})
 
     if results and all("error" in r for r in results):
         sys.exit("모든 종목 분석 실패")
@@ -178,10 +285,17 @@ def main() -> None:
     ap.add_argument("--demo", action="store_true", help="가짜 데이터로 테스트")
     ap.add_argument("--universe", action="store_true", help="검색용 전체 종목 분석")
     ap.add_argument("--out", default="_site", help="전체 종목 결과를 저장할 폴더")
+    ap.add_argument("--fund", default="", help="재무·실적 분석할 종목코드 (쉼표로 여러 개: 005930,AAPL)")
     args = ap.parse_args()
 
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    if args.universe:
+    if args.fund.strip():
+        codes = [c.strip().upper() for c in re.split(r"[,\s]+", args.fund) if c.strip()]
+        bad = [c for c in codes if not re.fullmatch(r"[0-9A-Z][0-9A-Z.\-]{0,9}", c)]
+        if bad or not codes:
+            sys.exit(f"종목코드 형식 오류: {bad or args.fund}")
+        run_fund(list(dict.fromkeys(codes))[:10], cfg, args.demo)
+    elif args.universe:
         try:
             run_universe(cfg, Path(args.out), args.demo)
         except Exception as e:  # 전체 종목 분석이 실패해도 관심종목 결과·앱은 그대로 유지
