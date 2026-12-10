@@ -1,7 +1,0 @@
-finance-datareader>=0.9.90
-pandas>=2.0
-numpy>=1.24
-pyyaml>=6.0
-requests>=2.31
-lxml>=5.0
-yfinance>=0.2.54
