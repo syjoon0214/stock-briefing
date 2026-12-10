@@ -54,6 +54,46 @@ def build_message(results: list[dict], run_date: str, page_url: str | None) -> s
     return "\n".join(lines)
 
 
+LEVEL_ICON = {"surprise": "🎉", "shock": "💥", "inline": "➖"}
+
+
+def build_fund_message(results: list[dict], page_url: str | None) -> str:
+    """📊 재무·실적 분석 버튼을 눌렀을 때 보내는 메시지 (src/fundamentals.brief 결과 사용)."""
+    lines = ["<b>📊 재무·실적 분석</b>", ""]
+    for r in results:
+        name = html.escape(r["name"])
+        if "error" in r:
+            lines += [f"<b>{name}</b> ({r['code']}) ⚠️ 분석 실패: {html.escape(r['error'])}", ""]
+            continue
+        f = r["fund"]
+        lines.append(f"<b>{name}</b> ({r['code']})")
+        if f.get("grade"):
+            g = f"재무 건전성: {f['grade']}" + (f" ({f['score']}점)" if f.get("score") is not None else "")
+            if f.get("flags"):
+                g += " · ⚠️ " + ", ".join(f["flags"])
+            elif f.get("weak"):
+                g += " · 약점: " + ", ".join(f["weak"])
+            lines.append(html.escape(g))
+        e = f.get("earn")
+        if e:
+            lines.append(html.escape(f"최근 실적({e['period']}, {e.get('date') or '-'}): "
+                                     f"{LEVEL_ICON.get(e.get('level'), '')} {e['verdict']}"))
+            lines.append("└ " + html.escape(e["text"]))
+            for n in e.get("notes", [])[:1]:
+                lines.append("└ " + html.escape(n))
+        else:
+            lines.append("최근 실적: 비교할 발표 전 컨센서스 기록이 아직 없어요")
+        n = f.get("next")
+        if n:
+            lines.append(html.escape(f"다음 실적({n['period']}" + (f", {n['date']} 예정" if n.get("date") else "")
+                                     + f"): {n['text']}"))
+        lines.append("")
+    if page_url:
+        lines.append(f'📊 <a href="{page_url}">앱에서 자세히 보기</a>')
+    lines.append("<i>규칙 기반 참고 수치이며 투자 권유가 아닙니다. 기대치(추정)는 실제 위스퍼 넘버가 아니에요.</i>")
+    return "\n".join(lines)
+
+
 def _clean_token(raw: str) -> str:
     """흔한 입력 실수(공백·줄바꿈·보이지 않는 문자, 앞에 붙은 bot, 주소 전체, 꺾쇠)를 정리."""
     t = re.sub(r"[\s​‌‍﻿ ]", "", raw)
