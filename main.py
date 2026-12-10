@@ -136,14 +136,22 @@ def record_consensus(cfg: dict, wl: dict) -> None:
         return
     whispers = fundamentals.load_whispers(ROOT)
     for item in wl["KR"]:
+        code, name = str(item), str(item)
         try:
             code, name = data.resolve_symbol("KR", item)
             fin = fundamentals.snapshot(code, name, load_fin(code), whispers.get(code))
             export.write_json(fin_path(code), fin, compact=True)
             n = (fin.get("earn") or {}).get("next") or {}
-            print(f"[컨센서스 기록] {name} {n.get('period', '-')} 분기")
+            print(f"[컨센서스 기록] {name} {n.get('period', '-')} 분기 ({fin.get('snap_source')})")
         except Exception as e:
-            print(f"[컨센서스 기록 실패] {item}: {str(e)[:120]}")
+            msg = str(e)[:600]
+            print(f"[컨센서스 기록 실패] {name}: {msg}")
+            try:   # 실패 이유를 파일에 남겨 앱·저장소에서 확인할 수 있게 (기존 기록은 그대로)
+                fin = load_fin(code) or {"v": 1, "code": code, "name": name, "market": "KR", "snapshot_only": True}
+                fin["snap_error"], fin["snap_err_at"] = msg, datetime.now(KST).strftime("%Y-%m-%d")
+                export.write_json(fin_path(code), fin, compact=True)
+            except Exception:
+                pass
 
 
 def attach_fund(results: list[dict]) -> None:
