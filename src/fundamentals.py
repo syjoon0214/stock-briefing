@@ -144,7 +144,7 @@ def _decode(content: bytes) -> str:
         return content.decode("cp949", errors="replace")   # 네이버 금융은 EUC-KR
 
 
-# ================================================================ 국내: 네이버 금융
+# ================================================================ 국내: 재무 요약 표 (네이버 금융 → FnGuide → 네이버 모바일)
 def _num(text: str):
     s = re.sub(r"[,\s\xa0]", "", text or "")
     if not re.fullmatch(r"-?\d+(\.\d+)?", s):
@@ -152,64 +152,192 @@ def _num(text: str):
     return float(s)
 
 
-def parse_naver_main(html: str) -> dict:
-    """종목 메인 페이지의 '기업실적분석' 표 → {"annual": 표, "quarter": 표, "sector": 업종}.
-    표 = {"periods": ["2023.12", ...], "est": [False, ..., True], "rows": {"매출액": [...], ...}}"""
+KR_ROWS = ["영업이익률", "순이익률", "당기순이익", "영업이익", "매출액", "ROE", "ROA", "부채비율", "당좌비율", "유보율",
+           "EPS", "BPS", "PER", "PBR", "주당배당금", "DPS", "시가배당률", "배당수익률", "배당성향"]
+KR_ALIAS = {"DPS": "주당배당금", "배당수익률": "시가배당률"}
+
+
+def _canon(text: str) -> str:
+    """행 이름 통일: 'ROE(지배주주)'→'ROE', 'EPS(원)'→'EPS', '영업이익(발표기준)'→'영업이익' (증가율 같은 다른 행은 그대로)."""
+    t = re.sub(r"\s+", "", text or "")
+    for k in sorted(KR_ROWS, key=len, reverse=True):
+        if t.startswith(k) and (len(t) == len(k) or t[len(k)] == "("):
+            return KR_ALIAS.get(k, k)
+    return t.split("(")[0][:20]
+
+
+def _period(text: str):
+    m = re.search(r"(\d{4})\s*[./]?\s*(\d{2})", text or "")
+    if not m or not (1 <= int(m.group(2)) <= 12):
+        return None
+    return f"{m.group(1)}.{m.group(2)}", bool(re.search(r"\(\s*E\s*\)|E\)$", re.sub(r"\s+", "", text)))
+
+
+def _segments(periods: list, rows: dict) -> dict:
+    """기간 목록을 연간·분기 묶음으로 나눔 (기간이 거꾸로 가면 새 묶음, 간격 12개월=연간, 3개월=분기)."""
+    segs, cur = [], []
+    for i, (p, e) in enumerate(periods):
+        if cur and p <= periods[cur[-1]][0]:
+            segs.append(cur)
+            cur = []
+        cur.append(i)
+    if cur:
+        segs.append(cur)
+    out = {}
+    for idx in segs:
+        ps = [periods[i][0] for i in idx]
+        gaps = [(int(b[:4]) * 12 + int(b[5:])) - (int(a[:4]) * 12 + int(a[5:])) for a, b in zip(ps, ps[1:])]
+        kind = "annual" if gaps and float(np.median(gaps)) >= 9 else "quarter" if gaps else None
+        tbl = {"periods": ps, "est": [periods[i][1] for i in idx],
+               "rows": {k: [v[i] if i < len(v) else None for i in idx] for k, v in rows.items()}}
+        has = any(x is not None for k in ("매출액", "영업이익") for x in tbl["rows"].get(k, []))
+        if kind and has and kind not in out:
+            out[kind] = tbl
+    return out
+
+
+def parse_period_tables(html: str) -> dict:
+    """HTML 안의 '기간별 재무 요약 표'(네이버 기업실적분석, FnGuide Financial Highlight 등)를 찾아
+    {"annual": 표, "quarter": 표} 로. 표 = {"periods": [...], "est": [...], "rows": {"매출액": [...], ...}}"""
     import lxml.html
 
     doc = lxml.html.fromstring(html)
-    tables = doc.xpath('//div[contains(@class,"cop_analysis")]//table')
-    if not tables:
-        tables = [t for t in doc.xpath("//table")
-                  if "매출액" in t.text_content() and "영업이익" in t.text_content()]
-    if not tables:
-        raise ValueError("기업실적분석 표 없음 (ETF·스팩·신규상장 등은 재무 정보가 없어요)")
-    t = tables[0]
-
-    n_annual = n_quarter = None
-    dates = []
-    for th in t.xpath(".//thead//th"):
-        txt = re.sub(r"\s+", "", th.text_content())
-        span = int(th.get("colspan") or 1)
-        if "연간" in txt:
-            n_annual = span
-        elif "분기" in txt:
-            n_quarter = span
-        m = re.match(r"(\d{4})\.?(\d{2})", txt)
-        if m:
-            dates.append((f"{m.group(1)}.{m.group(2)}", "(E)" in txt or "E)" in txt))
-    if not dates:
-        raise ValueError("기업실적분석 표의 기간을 읽지 못함")
-    if n_annual is None:
-        n_annual = 4
-    if n_quarter is None:
-        n_quarter = len(dates) - n_annual
-
-    rows = {}
-    for tr in t.xpath(".//tbody/tr"):
-        th = tr.xpath("./th")
-        if not th:
+    found = {}
+    for t in doc.xpath("//table"):
+        heads = t.xpath(".//thead//th") or t.xpath(".//tr[1]/th | .//tr[2]/th")
+        # 머리글 칸 글자 (설명 풍선말 dl 안의 글자는 빼고 — '(E) : 추정치' 같은 설명이 섞이지 않게)
+        periods = [x for x in (_period("".join(th.xpath(".//text()[not(ancestor::dl)]"))) for th in heads) if x]
+        if len(periods) < 2:
             continue
-        label = re.sub(r"\s+", "", th[0].text_content()).split("(")[0]
-        if not label:
-            continue
-        rows[label] = [_num(td.text_content()) for td in tr.xpath("./td")]
+        rows = {}
+        for tr in t.xpath(".//tbody/tr") or t.xpath(".//tr[td]"):
+            th = tr.xpath("./th")
+            if not th:
+                continue
+            first = th[0].xpath(".//text()[normalize-space()]")   # 설명 풍선말 등은 빼고 첫 글자만
+            label = _canon(first[0] if first else th[0].text_content())
+            if label and label not in rows:
+                rows[label] = [_num(td.text_content()) for td in tr.xpath("./td")]
+        for kind, tbl in _segments(periods, rows).items():
+            found.setdefault(kind, tbl)
+        if "annual" in found and "quarter" in found:
+            break
+    return found
 
-    def part(lo, hi):
-        ps = dates[lo:hi]
-        return {"periods": [p for p, _ in ps], "est": [e for _, e in ps],
-                "rows": {k: (v[lo:hi] + [None] * (hi - lo))[: len(ps)] for k, v in rows.items()}}
 
+def parse_naver_main(html: str) -> dict:
+    found = parse_period_tables(html)
+    if "quarter" not in found and "annual" not in found:
+        raise ValueError("기업실적분석 표 없음")
     sector = None
     m = re.search(r"type=upjong&(?:amp;)?no=\d+[^>]*>\s*([^<]+?)\s*</a>", html)
     if m:
         sector = m.group(1)
-    return {"annual": part(0, n_annual), "quarter": part(n_annual, n_annual + n_quarter), "sector": sector}
+    empty = {"periods": [], "est": [], "rows": {}}
+    return {"annual": found.get("annual", empty), "quarter": found.get("quarter", empty), "sector": sector}
 
 
-def fetch_naver(code: str) -> dict:
-    r = _get("https://finance.naver.com/item/main.naver", params={"code": code})
-    return parse_naver_main(_decode(r.content))
+def parse_naver_mobile(j) -> dict:
+    """네이버 모바일 증권 재무 JSON (trTitleList + rowList) → 표."""
+    def find(o):
+        if isinstance(o, dict):
+            if "trTitleList" in o and "rowList" in o:
+                return o
+            for v in o.values():
+                r = find(v)
+                if r:
+                    return r
+        elif isinstance(o, list):
+            for v in o:
+                r = find(v)
+                if r:
+                    return r
+        return None
+    fi = find(j)
+    if not fi:
+        raise ValueError("JSON 에 trTitleList/rowList 없음")
+    keys, periods = [], []
+    for t in fi["trTitleList"]:
+        pe = _period(str(t.get("title") or t.get("key") or ""))
+        if not pe:
+            continue
+        est = pe[1] or str(t.get("isConsensus", "N")).upper() in ("Y", "TRUE")
+        keys.append(t.get("key"))
+        periods.append((pe[0], est))
+    rows = {}
+    for r in fi["rowList"]:
+        label = _canon(str(r.get("title") or ""))
+        cols = r.get("columns") or {}
+        if label and label not in rows:
+            rows[label] = [_num(str((cols.get(k) or {}).get("value", ""))) if isinstance(cols.get(k), dict)
+                           else _num(str(cols.get(k) or "")) for k in keys]
+    return {"periods": [p for p, _ in periods], "est": [e for _, e in periods], "rows": rows}
+
+
+def _diag(r, text: str) -> str:
+    title = re.search(r"<title[^>]*>(.*?)</title>", text or "", re.S | re.I)
+    t = re.sub(r"\s+", " ", title.group(1)).strip()[:40] if title else "-"
+    return (f"HTTP {r.status_code}, {r.url.split('?')[0]}, {len(r.content) // 1024}KB, 제목 '{t}', "
+            f"'매출액' {'있음' if '매출액' in (text or '') else '없음'}")
+
+
+def _kr_naver(code: str) -> dict:
+    r = requests.get("https://finance.naver.com/item/main.naver", params={"code": code},
+                     headers={**_UA, "Accept-Language": "ko-KR,ko;q=0.9"}, timeout=20)
+    html = _decode(r.content)
+    try:
+        return parse_naver_main(html)
+    except Exception as e:
+        raise ValueError(f"{e} [{_diag(r, html)}]")
+
+
+def _kr_fnguide(code: str) -> dict:
+    r = requests.get("https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp",
+                     params={"pGB": 1, "gicode": f"A{code}", "cID": "", "MenuYn": "Y", "ReportGB": "",
+                             "NewMenuID": 101, "stkGb": 701},
+                     headers={**_UA, "Accept-Language": "ko-KR,ko;q=0.9"}, timeout=20)
+    html = _decode(r.content)
+    found = parse_period_tables(html) if r.ok else {}
+    if not found:
+        raise ValueError(f"Financial Highlight 표 없음 [{_diag(r, html)}]")
+    empty = {"periods": [], "est": [], "rows": {}}
+    return {"annual": found.get("annual", empty), "quarter": found.get("quarter", empty), "sector": None}
+
+
+def _kr_naver_mobile(code: str) -> dict:
+    out = {"sector": None}
+    for kind, path in (("annual", "annual"), ("quarter", "quarter")):
+        r = requests.get(f"https://m.stock.naver.com/api/stock/{code}/finance/{path}", headers=_UA, timeout=20)
+        try:
+            out[kind] = parse_naver_mobile(r.json())
+        except Exception as e:
+            raise ValueError(f"{kind}: {str(e)[:60]} [{_diag(r, _decode(r.content))}]")
+    return out
+
+
+class KRDataError(ValueError):
+    pass
+
+
+def fetch_kr(code: str) -> dict:
+    """국내 재무 요약 + 컨센서스: 출처를 차례로 시도하고, 모두 실패하면 각 출처의 응답 상태를 오류에 담음."""
+    tried = []
+    for name, fn in (("네이버 금융", _kr_naver), ("FnGuide", _kr_fnguide), ("네이버 모바일", _kr_naver_mobile)):
+        try:
+            raw = fn(code)
+            ok = any(x is not None for part in ("annual", "quarter")
+                     for k in ("매출액", "영업이익") for x in raw[part]["rows"].get(k, []))
+            if ok:
+                raw["source"], raw["tried"] = name, tried
+                return raw
+            tried.append(f"{name}: 표는 있지만 숫자가 비어 있음")
+        except Exception as e:
+            tried.append(f"{name}: {str(e)[:220]}")
+    raise KRDataError("국내 재무 표를 못 가져옴 — " + " / ".join(tried))
+
+
+def fetch_naver(code: str) -> dict:          # 예전 이름 (호환용)
+    return fetch_kr(code)
 
 
 def naver_prelim_dates(code: str) -> list[date]:
@@ -241,8 +369,8 @@ def kr_observations(raw: dict) -> dict:
     for i, (p, est) in enumerate(zip(q["periods"], q["est"])):
         vals = {k: q["rows"].get(k, [None] * len(q["periods"]))[i] for k in keys}
         if est:
-            if any(v is not None for v in vals.values()):
-                pending = {"period": p, "vals": vals, "date": None}
+            if pending is None and any(v is not None for v in vals.values()):
+                pending = {"period": p, "vals": vals, "date": None}      # 추정치가 여러 분기면 가장 가까운 것
         elif any(v is not None for v in vals.values()):
             actuals.append({"period": p, "vals": vals})
     return {"metric": "영업이익", "pending": pending, "actuals": actuals}
@@ -299,8 +427,9 @@ def _cell(df, row, col):
         return None
 
 
-def us_tables(raw: dict) -> dict:
-    M = 1e6
+def us_tables(raw: dict, scale: float = 1e6) -> dict:
+    """금액 단위: 미국 = 백만달러(1e6), 국내 야후 대체 = 억원(1e8)."""
+    M = scale
     inc, bal, cf, incq = raw["inc_a"], raw["bal_a"], raw["cf_a"], raw["inc_q"]
 
     rev = _row(inc, "TotalRevenue", "OperatingRevenue")
@@ -699,7 +828,7 @@ def track_earnings(prev: dict, obs: dict, market: str, code: str, df, today: dat
     ordered = sorted(hist.values(), key=lambda r: r["period"], reverse=True)[:12]
     latest = ordered[0]["period"] if ordered else ""
     track = {k: v for k, v in track.items() if k > latest or (p and k == p["period"])}
-    nxt = next_info(p, track, metric, ordered, ew)
+    nxt = next_info(p, track, metric, ordered, ew) or (None if p else prev.get("next"))
     return {"metric": metric, "threshold": th, "history": ordered, "next": nxt, "track": track,
             "new": [r["period"] for r in ordered if r["period"] in new]}
 
@@ -876,7 +1005,8 @@ def snapshot(code: str, name: str, prev: dict | None, manual: dict | None = None
     """국내 관심종목: 발표 전 컨센서스만 기록 (분석·알림 없음, 네이버 요청 1번).
     실적 발표 후 '재무·실적 분석' 버튼을 누르면 이 기록과 비교해서 서프라이즈/쇼크를 판정해요."""
     today = today_kst()
-    obs = kr_observations(fetch_naver(code))
+    raw = fetch_kr(code)
+    obs = kr_observations(raw)
     fin = dict(prev) if prev and not prev.get("error") else \
         {"v": 1, "code": code, "name": name, "market": "KR", "snapshot_only": True}
     earn = dict(fin.get("earn") or {"metric": "영업이익", "history": []})
@@ -885,6 +1015,8 @@ def snapshot(code: str, name: str, prev: dict | None, manual: dict | None = None
                              earn.get("history") or [])
     fin["earn"] = earn
     fin["snap_at"] = today.isoformat()
+    fin["snap_source"] = raw["source"]
+    fin.pop("snap_error", None)
     return fin
 
 
@@ -896,14 +1028,34 @@ def analyze(market: str, code: str, name: str, df, cfg: dict, prev: dict | None,
     manual = (whispers or {}).get(code, {})
     today = today_kst()
 
+    tried = []
     if market == "KR":
-        raw = fetch_naver(code)
-        annual, quarter = raw["annual"], raw["quarter"]
-        financial = bool(raw.get("sector") and any(w in raw["sector"] for w in KR_FIN_WORDS)) or \
-            any(w in name for w in ("금융지주", "은행", "증권", "생명", "화재", "손해보험"))
-        obs = kr_observations(raw)
-        extra, ew, source, sector = {}, None, "네이버 금융 (FnGuide 컨센서스)", raw.get("sector")
         units = {"amt": "억원", "eps": "원"}
+        ew, by_name = None, any(w in name for w in ("금융지주", "은행", "증권", "생명", "화재", "손해보험"))
+        try:
+            raw = fetch_kr(code)
+            annual, quarter, tried = raw["annual"], raw["quarter"], raw.get("tried", [])
+            financial = bool(raw.get("sector") and any(w in raw["sector"] for w in KR_FIN_WORDS)) or by_name
+            obs = kr_observations(raw)
+            extra, sector = {}, raw.get("sector")
+            source = {"네이버 금융": "네이버 금융 (FnGuide 컨센서스)", "FnGuide": "FnGuide"}.get(raw["source"], raw["source"])
+        except KRDataError as e:
+            # 국내 출처가 모두 막히면 야후 파이낸스로 재무 건전성만 (컨센서스가 없어 실적 판정은 이번엔 건너뜀)
+            yraw = None
+            for suf in (".KS", ".KQ"):
+                try:
+                    yraw = fetch_us(code + suf)
+                    break
+                except Exception:
+                    pass
+            if yraw is None:
+                raise ValueError(f"{e} / 야후 파이낸스: 재무제표 없음")
+            tb = us_tables(yraw, scale=1e8)
+            annual, quarter, extra = tb["annual"], tb["quarter"], tb["extra"]
+            financial = by_name or not extra.get("has_current")
+            obs = {"metric": "영업이익", "pending": None, "actuals": []}
+            sector, tried = None, [str(e)]
+            source = "Yahoo Finance (국내 컨센서스 출처 접속 실패 → 실적 판정은 건너뜀)"
     else:
         raw = fetch_us(code)
         tb = us_tables(raw)
@@ -926,7 +1078,7 @@ def analyze(market: str, code: str, name: str, df, cfg: dict, prev: dict | None,
                           date_lookup=naver_prelim_dates if market == "KR" else None)
     return {"v": 1, "code": code, "name": name, "market": market, "updated": today.isoformat(),
             "analyzed_at": datetime.now(KST).isoformat(timespec="minutes"),
-            "source": source, "sector": sector, "financial": financial, "units": units,
+            "source": source, "source_errors": tried, "sector": sector, "financial": financial, "units": units,
             "annual": annual, "quarter": quarter,
             "health": health(annual, quarter, market, financial, extra), "earn": earn}
 
