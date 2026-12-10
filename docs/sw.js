@@ -2,7 +2,7 @@
 //  - 페이지와 분석 데이터: 항상 최신 데이터를 먼저 받고, 인터넷이 없으면 마지막 저장본을 보여줌
 //  - 차트 라이브러리와 아이콘: 한 번 받으면 저장해 두고 재사용
 // 이 파일을 수정하면 VERSION 숫자를 올려 주세요 (예: v2)
-const VERSION = "stock-briefing-v2";
+const VERSION = "stock-briefing-v3";
 const LIB = "https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest",
                "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon.png"];
@@ -18,8 +18,10 @@ self.addEventListener("install", (event) => {
       if (resp.ok) {
         await cache.put("./data/summary.json", resp.clone());
         const summary = await resp.json();
-        await Promise.all(summary.stocks.filter((s) => !s.error).map((s) =>
-          cache.add(`./data/${String(s.code).replace(/[^0-9A-Za-z._-]/g, "_")}.json`).catch(() => {})));
+        await Promise.all(summary.stocks.filter((s) => !s.error).flatMap((s) => {
+          const f = String(s.code).replace(/[^0-9A-Za-z._-]/g, "_") + ".json";
+          return [cache.add(`./data/${f}`).catch(() => {}), cache.add(`./data/fin/${f}`).catch(() => {})];
+        }));
       }
     } catch (e) { /* 결과가 아직 없으면 건너뜀 */ }
     await self.skipWaiting();

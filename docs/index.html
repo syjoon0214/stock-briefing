@@ -99,6 +99,36 @@
            display:none; z-index:50; box-shadow:0 8px 24px rgba(0,0,0,.2); }
   .toast.show { display:block; }
   .toast button { margin-left:8px; background:#fff; color:#111827; border:0; border-radius:6px; padding:4px 8px; font-size:13px; cursor:pointer; }
+
+  /* 재무 건전성 · 실적 발표 */
+  .card.link { cursor:pointer; } .card.link:hover { background:#f9fafb; }
+  .fund { padding:4px 16px 8px; max-width:980px; }
+  .fund h3 { font-size:16px; margin:18px 0 4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .fund h4 { font-size:14px; margin:12px 0 4px; }
+  .badge { padding:2px 10px; border-radius:999px; font-size:13px; font-weight:600; background:#f3f4f6; color:#374151; }
+  .badge.good { background:#dcfce7; color:#166534; } .badge.mid { background:#f3f4f6; color:#374151; }
+  .badge.warn { background:#fef3c7; color:#92400e; } .badge.bad { background:#fee2e2; color:#991b1b; }
+  .badge.surprise { background:#fff7ed; color:#c2410c; border:1px solid #fdba74; }
+  .badge.shock { background:#eef2ff; color:#3730a3; border:1px solid #a5b4fc; }
+  .badge.inline { background:#f3f4f6; color:#374151; }
+  .flag { display:inline-block; background:#fee2e2; color:#991b1b; border-radius:6px; padding:2px 8px; margin:3px 4px 0 0; font-size:13px; }
+  .bars { display:grid; grid-template-columns: 64px 1fr 34px; gap:4px 8px; align-items:center; font-size:13px; margin:8px 0; max-width:420px; }
+  .bar { height:8px; background:#f3f4f6; border-radius:4px; overflow:hidden; } .bar i { display:block; height:100%; border-radius:4px; }
+  .tbl { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tbl table { border-collapse:collapse; font-size:13px; width:100%; min-width:max-content; }
+  .tbl th, .tbl td { padding:5px 8px; border-bottom:1px solid #f3f4f6; text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  .tbl th:first-child, .tbl td:first-child { text-align:left; position:sticky; left:0; background:#fff; }
+  .tbl thead th { color:var(--muted); font-weight:500; border-bottom:1px solid var(--line); }
+  .tbl td.l, .tbl th.l { text-align:left; white-space:normal; }
+  .tbl.wrap table { min-width:0; } .tbl.wrap td:first-child { position:static; white-space:normal; }
+  .tbl .est { color:#6b7280; background:#fafafa; }
+  .st-good { color:#16a34a; font-weight:700; } .st-ok { color:#9ca3af; font-weight:700; } .st-bad { color:#dc2626; font-weight:700; }
+  .small { font-size:12px; color:var(--muted); }
+  .ebox { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:6px 0; }
+  .ebox .row2 { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px; font-size:14px; }
+  .ebox .row2 b { font-variant-numeric: tabular-nums; }
+  .pos { color:var(--up); } .neg { color:var(--down); }
+  details summary { cursor:pointer; font-size:14px; margin:10px 0 4px; color:#374151; }
 </style>
 </head>
 <body>
@@ -149,10 +179,13 @@
 <div class="hint" id="hint"></div>
 <div id="main"></div>
 <div id="rsi"></div>
+<div class="fund" id="fund"></div>
 <footer>
   ★ = 관심종목 (텔레그램·Claude 브리핑 대상). 검색은 국내 상장 전체와 미국 S&amp;P500·나스닥100 종목이에요.
   초록 띠 = 매수 검토 구간, 빨간 띠 = 매도 검토 구간, 진한 선 = 손절 기준 (모두 오늘 기준).
-  ▲매수 ▼매도 = 이 구간 전략을 과거에 적용했을 때 사고판 지점(장중 가격 기준, 수수료 제외, "과거 매매 보기"로 켜기). 모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
+  ▲매수 ▼매도 = 이 구간 전략을 과거에 적용했을 때 사고판 지점(장중 가격 기준, 수수료 제외, "과거 매매 보기"로 켜기).
+  📊 재무·실적 분석은 버튼을 누를 때만 실행돼요. 재무 건전성 = 공개 재무 수치를 정해진 기준으로 점수화한 것, 실적 판정 = 발표 실적을 컨센서스·기대치와 비교한 것(국내 영업이익, 미국 EPS 기준). 기대치(추정)는 실제 위스퍼 넘버가 아닌 추정값이에요.
+  모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
 </footer>
 <div class="toast" id="toast"></div>
 
@@ -334,7 +367,7 @@ function renderTitle(code, name, sub) {
 async function openStock(code) {
   current = code; renderTabs();
   cleanupChart();
-  ["panel","signals","legend","hint","main","rsi"].forEach(id => $(id).innerHTML = "");
+  ["panel","signals","legend","hint","main","rsi","fund"].forEach(id => $(id).innerHTML = "");
   const it = index?.[code];
   renderTitle(code, nameOf(code), `${code}${it?.exch ? " · " + it.exch : ""}`);
 
@@ -346,6 +379,7 @@ async function openStock(code) {
   } catch (e) {}
   if (current !== code) return;  // 그 사이 다른 종목을 눌렀으면 중단
   if (!d) {
+    loadFund(code);
     $("panel").innerHTML = err
       ? `<div class="error">분석 실패 — ${esc(err.error)}</div>`
       : `<div class="info">아직 분석 결과가 없는 종목이에요. ${isWatched(code)
@@ -357,6 +391,7 @@ async function openStock(code) {
   const meta = d.meta;
   renderTitle(code, meta.name || nameOf(code), `${code}${meta.exch ? " · " + meta.exch : ""} · ${meta.levels.date} 기준`);
   renderPanel(meta);
+  loadFund(code);   // 차트 라이브러리를 못 불러와도(오프라인 등) 재무·실적은 보이게 먼저 요청
   draw(d, meta.market);
 }
 
@@ -535,6 +570,247 @@ function draw(d, market) {
   mainChart.timeScale().setVisibleLogicalRange({ from: T.length - 120, to: T.length + 3 });
 }
 
+// ---------------------------------------------------------------- 재무 건전성 · 실적 발표
+const AMOUNT = new Set(["매출액","영업이익","당기순이익","영업현금흐름","잉여현금흐름"]);
+const PERSHARE = new Set(["EPS","BPS","주당배당금"]);
+const TIMES = new Set(["PER","PBR","이자보상배율"]);
+function fv(k, v, m) {   // src/fundamentals.py 의 fmt_value 와 같은 규칙 (국내 금액=억원, 미국 금액=백만달러)
+  if (v == null || isNaN(v)) return "-";
+  const n = (x, d=0) => Number(x).toLocaleString("ko-KR", {minimumFractionDigits:d, maximumFractionDigits:d});
+  if (AMOUNT.has(k)) return m === "KR" ? (Math.abs(v) >= 10000 ? n(v/10000, 1) + "조" : n(v) + "억")
+                                       : (Math.abs(v) >= 1000 ? "$" + n(v/1000, 2) + "B" : "$" + n(v) + "M");
+  if (PERSHARE.has(k)) return m === "KR" ? n(v) + "원" : "$" + n(v, 2);
+  if (TIMES.has(k)) return n(v, 1) + "배";
+  return n(v, 1) + "%";
+}
+const sgn = (x, d=1) => x == null ? "-" : `<span class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${x > 0 ? "+" : ""}${Number(x).toFixed(d)}%</span>`;
+const gradeCls = g => ({"우수":"good","양호":"good","보통":"mid","주의":"warn","위험":"bad"}[g] || "mid");
+const wLabel = w => !w ? "기대치" : w.src === "추정" ? "기대치(추정)" : w.src === "Earnings Whispers" ? "위스퍼(EW)" : "입력한 기대치";
+const LEVEL_ICON = { surprise:"🎉", shock:"💥", inline:"➖" };
+let fundData = null;
+
+async function loadFund(code) {
+  let f = null;
+  try {
+    const r = await fetch(`data/fin/${safeName(code)}.json?t=${Date.now()}`, {cache:"no-store"});
+    if (r.ok) f = await r.json();
+  } catch (e) {}
+  if (current !== code) return;
+  fundData = f;
+  renderFundCards(f);
+  renderFund(f, code);
+}
+
+function renderFundCards(f) {   // 위쪽 요약 카드 (누르면 아래 자세히 보기로 이동)
+  if (!f || f.error || !f.health || !$("panel").querySelector(".card")) return;
+  const H = f.health || {}, last = f.earn?.history?.[0];
+  let html = "";
+  if (H.grade) html += card("link", "재무 건전성", `${esc(H.grade)}${H.score != null ? ` · ${H.score}점` : ""}`,
+    (H.cats || []).map(c => `${c.name} ${c.score}`).join(" · ") + (H.flags?.length ? `<br>⚠️ ${esc(H.flags.join(", "))}` : ""));
+  if (last) html += card("link", `최근 실적 (${last.period})`, `${LEVEL_ICON[last.level] || ""} ${esc(last.verdict)}`,
+    `${last.metric} 컨센서스 대비 ${sgn(last.s_cons)}` + (last.s_whisper != null ? ` · ${wLabel(last.whisper)} 대비 ${sgn(last.s_whisper)}` : ""));
+  else if (f.earn?.next) html += card("link", `다음 실적 (${f.earn.next.period})`, f.earn.next.date || "발표일 미정",
+    `컨센서스 ${f.earn.metric} ${fv(f.earn.metric, f.earn.next.cons?.[f.earn.metric], f.market)}`);
+  $("panel").insertAdjacentHTML("beforeend", html);
+  $("panel").querySelectorAll(".card.link").forEach(el => el.onclick = () => $("fund").scrollIntoView({ behavior:"smooth" }));
+}
+
+function finTable(t, m, keys) {
+  if (!t?.periods?.length) return "";
+  const head = t.periods.map((p, i) => `<th class="${t.est[i] ? "est" : ""}">${p}${t.est[i] ? " (E)" : ""}</th>`).join("");
+  const rows = keys.filter(k => t.rows[k]?.some(v => v != null)).map(k =>
+    `<tr><td>${k}</td>${t.rows[k].map((v, i) => `<td class="${t.est[i] ? "est" : ""}">${fv(k, v, m)}</td>`).join("")}</tr>`).join("");
+  return `<div class="tbl"><table><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function fundBar(f) {   // 📊 분석 버튼 + 마지막 분석 시각 + 실적 발표 알림
+  const at = f?.analyzed_at ? f.analyzed_at.replace("T", " ").slice(0, 16) : null;
+  let h = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0">
+    <button class="hbtn primary" id="fundRun">📊 ${f?.health ? "재무·실적 다시 분석" : "재무·실적 분석"}</button>
+    <span class="small" id="fundStatus">${at ? `마지막 분석 ${esc(at)}` : "아직 분석한 적 없음"} · 누르면 1~2분 뒤 결과가 나와요</span></div>`;
+  const E = f?.earn || {}, done = new Set((E.history || []).map(r => r.period));
+  const fresh = Object.entries(E.track || {}).filter(([p, t]) => t.seen && !done.has(p));
+  if (fresh.length) h += `<div class="ebox" style="background:#fff7ed;border-color:#fdba74">🔔 ${fresh.map(([p, t]) =>
+    `<b>${esc(p)}</b> 분기 실적이 나왔어요 (${esc(t.seen)} 확인)`).join(", ")}. ${f?.health ? "다시 분석" : "분석"}을 누르면 발표 전 컨센서스·기대치와 비교해 판정해요.</div>`;
+  return h;
+}
+
+function nextBlock(f) {
+  const E = f.earn || {}, N = E.next, m = f.market, mt = E.metric || (m === "KR" ? "영업이익" : "EPS");
+  if (!N) return "";
+  const wl = N.whisper;
+  let chg = "";
+  if (N.chg_pct != null) chg = `${esc(N.since)} 기록 시작 후 ${sgn(N.chg_pct)}`;
+  else if (N.trend) chg = Object.entries(N.trend).filter(([, v]) => v != null).map(([k, v]) => `${k} 전 대비 ${sgn(v)}`).join(" · ");
+  else if (N.since) chg = `${esc(N.since)}부터 기록 중`;
+  const others = Object.entries(N.cons || {}).filter(([k, v]) => k !== mt && v != null).map(([k, v]) => `${k} ${fv(k, v, m)}`).join(" · ");
+  return `<h4>다음 실적: ${esc(N.period)} 분기 ${N.date ? `<span class="small">· ${esc(N.date)} 발표 예정</span>` : ""}</h4>
+    <div class="ebox"><div class="row2" style="margin-top:0"><span>컨센서스 ${mt} <b>${fv(mt, N.cons?.[mt], m)}</b></span>
+      ${wl ? `<span>${wLabel(wl)} <b>${fv(mt, wl.v, m)}</b></span>` : ""}
+      ${N.n ? `<span class="small">추정 증권사 ${N.n}곳</span>` : ""}</div>
+      ${chg ? `<div class="small" style="margin-top:4px">컨센서스 변화: ${chg}</div>` : ""}
+      ${others ? `<div class="small">그 밖의 컨센서스: ${others}</div>` : ""}
+      ${wl?.basis ? `<div class="small">${wLabel(wl)} = ${esc(wl.basis)} — 실제 위스퍼 넘버가 아니에요</div>` : ""}
+      <div style="margin-top:8px"><button class="hbtn" id="whisperBtn">✏️ 기대치(위스퍼) 입력</button>
+        <span class="small">뉴스·Earnings Whispers 등에서 본 기대치를 넣으면 그 값과 비교해요</span></div></div>`;
+}
+
+function renderFund(f, code) {
+  const box = $("fund"), title = `<h3>🏦 재무 건전성 · 📢 실적 발표</h3>`;
+  const wire = () => {
+    $("fundRun").onclick = () => runFund(code);
+    const N = f?.earn?.next;
+    if ($("whisperBtn") && N) $("whisperBtn").onclick = () => editWhisper(code, f.market, N.period, f.earn.metric || (f.market === "KR" ? "영업이익" : "EPS"), N.whisper);
+  };
+  if (!f || f.error || !f.health) {
+    let h = title + fundBar(f);
+    if (f?.error) h += `<div class="info" style="padding:4px 0">지난 분석이 실패했어요: ${esc(f.error)}</div>`;
+    else h += `<div class="info" style="padding:4px 0">재무 건전성과 실적 판정은 버튼을 누를 때만 분석해요 (실적은 분기마다 나오니까요).
+      ${f?.snap_at ? `국내 관심종목이라 발표 전 컨센서스는 매일 기록하고 있어요 (마지막 ${esc(f.snap_at)}). 실적이 나온 뒤 분석하면 이 기록과 비교해요.` : ""}</div>`;
+    if (f && !f.error) h += nextBlock(f);
+    box.innerHTML = h; wire();
+    return;
+  }
+  const m = f.market, H = f.health || {}, E = f.earn || {}, mt = E.metric;
+  let h = `<h3>🏦 재무 건전성 <span class="badge ${gradeCls(H.grade)}">${esc(H.grade || "-")}${H.score != null ? ` ${H.score}점` : ""}</span></h3>` + fundBar(f) +
+    `<div class="small">${esc(f.updated)} 기준 · 출처 ${esc(f.source)}${f.sector ? ` · 업종 ${esc(f.sector)}` : ""} · 금액 단위 ${m === "KR" ? "억원 (1조 = 10,000억)" : "백만 달러"}</div>`;
+  if (H.flags?.length) h += `<div>${H.flags.map(x => `<span class="flag">⚠️ ${esc(x)}</span>`).join("")}</div>`;
+  if (H.cats?.length) h += `<div class="bars">${H.cats.map(c => {
+      const col = c.score >= 65 ? "#22c55e" : c.score >= 45 ? "#9ca3af" : c.score >= 30 ? "#f59e0b" : "#ef4444";
+      return `<span>${c.name}</span><div class="bar"><i style="width:${c.score}%;background:${col}"></i></div><b>${c.score}</b>`; }).join("")}</div>`;
+  if (H.checks?.length) {
+    const ST = { good:["✓","st-good","양호"], ok:["△","st-ok","보통"], bad:["✗","st-bad","주의"] };
+    h += `<div class="tbl wrap"><table><thead><tr><th>항목 <span class="small">(기간 · 기준)</span></th><th>값</th><th>판정</th></tr></thead><tbody>` +
+      H.checks.map(c => `<tr><td><b>${esc(c.k)}</b> <span class="small">${esc(c.period || "")}</span><br><span class="small">${esc(c.basis)}</span></td>
+        <td>${c.shown ? esc(c.shown) : fv(c.k, c.v, m)}</td>
+        <td><span class="${ST[c.st][1]}">${ST[c.st][0]}</span> ${ST[c.st][2]}</td></tr>`).join("") + `</tbody></table></div>`;
+  }
+  if (H.notes?.length) h += H.notes.map(n => `<div class="small">· ${esc(n)}</div>`).join("");
+  const keysA = ["매출액","영업이익","당기순이익","영업이익률","순이익률","ROE","부채비율","당좌비율","유보율","이자보상배율","영업현금흐름","잉여현금흐름","EPS","PER","PBR","주당배당금","시가배당률","배당성향"];
+  h += `<details><summary>연간 · 분기 실적 표 보기 ((E) = 증권사 추정치)</summary>
+        <h4>연간</h4>${finTable(f.annual, m, keysA)}<h4>분기</h4>${finTable(f.quarter, m, keysA)}</details>`;
+
+  // ---- 실적 발표
+  const hist = E.history || [], last = hist[0], th = E.threshold;
+  h += `<h3>📢 실적 발표 ${last ? `<span class="badge ${last.level}">${LEVEL_ICON[last.level] || ""} ${esc(last.verdict)}</span>` : ""}</h3>`;
+  if (last) {
+    const w = last.whisper, when = { BMO:"장 시작 전", AMC:"장 마감 후" }[last.when] || "";
+    const dsrc = { "공시":"잠정실적 공시일", "감지":"실적 확인일(공시일 못 찾음)", "발표":"발표일" }[last.date_src] || "발표일";
+    h += `<div class="ebox"><b>${esc(last.period)} 분기</b> <span class="small">${esc(last.date || "-")} ${dsrc}${when ? " · " + when : ""}</span>
+      <div class="row2"><span>${mt} 실제 <b>${fv(mt, last.actual?.[mt], m)}</b></span>
+        <span>컨센서스 <b>${fv(mt, last.cons?.[mt], m)}</b> → ${sgn(last.s_cons)}</span>
+        ${w ? `<span>${wLabel(w)} <b>${fv(mt, w.v, m)}</b> → ${sgn(last.s_whisper)}</span>` : ""}
+        ${last.reaction ? `<span>주가 반응 ${sgn(last.reaction.pct)} <span class="small">(${last.reaction.from.slice(5)} → ${last.reaction.to.slice(5)} 종가)</span></span>` : ""}</div>
+      ${last.subs?.length ? `<div class="small" style="margin-top:4px">그 밖에 컨센서스 대비: ${last.subs.map(x => `${x.k} ${sgn(x.s)}`).join(" · ")}</div>` : ""}
+      ${(last.notes || []).map(n => `<div class="small">💡 ${esc(n)}</div>`).join("")}
+      ${w?.basis ? `<div class="small">${wLabel(w)} = ${esc(w.basis)} — 실제 위스퍼 넘버가 아니에요</div>` : ""}</div>`;
+  } else {
+    h += `<div class="info" style="padding:4px 0">아직 비교한 실적 기록이 없어요. ${m === "KR"
+      ? "국내는 증권사 컨센서스의 과거 값이 남지 않아서, 관심종목의 발표 전 컨센서스를 매일 기록해 두었다가 실적이 나온 뒤 분석할 때 비교해요."
+      : "야후 파이낸스에 이 종목의 과거 추정치가 없어요."}</div>`;
+  }
+  const nb = nextBlock(f);
+  if (nb) h += nb;
+  else if (!last) h += `<div class="small">증권사 컨센서스(추정치)가 없는 종목이라 실적 비교를 할 수 없어요.</div>`;
+  if (hist.length) {
+    h += `<details ${hist.length > 1 ? "" : "open"}><summary>지난 실적 기록 (${hist.length}개)</summary><div class="tbl"><table><thead><tr>
+      <th>분기</th><th>발표일</th><th>${mt} 실제</th><th>컨센서스</th><th>차이</th><th>기대치 대비</th><th class="l">판정</th><th>주가 반응</th></tr></thead><tbody>` +
+      hist.map(r => `<tr><td>${esc(r.period)}</td><td>${esc((r.date || "-").slice(2))}</td><td>${fv(mt, r.actual?.[mt], m)}</td>
+        <td>${fv(mt, r.cons?.[mt], m)}</td><td>${sgn(r.s_cons)}</td><td>${r.s_whisper != null ? sgn(r.s_whisper) : "-"}</td>
+        <td class="l">${LEVEL_ICON[r.level] || ""} ${esc(r.verdict)}</td><td>${r.reaction ? sgn(r.reaction.pct) : "-"}</td></tr>`).join("") +
+      `</tbody></table></div></details>`;
+  }
+  h += `<div class="small" style="margin-top:8px">판정 기준: ${m === "KR" ? "영업이익" : "EPS"}이 기대치보다 ${th ?? "?"}% 이상 높으면 어닝 서프라이즈, ${th ?? "?"}% 이상 낮으면 어닝 쇼크.
+    직접 입력한 기대치나 Earnings Whispers 위스퍼가 있으면 그 기준, 없으면 컨센서스 기준으로 대표 판정을 내려요.
+    기대치(추정)는 이 회사가 최근 컨센서스를 웃돈 정도를 반영한 참고값이에요.</div>`;
+  box.innerHTML = h; wire();
+}
+
+// 📊 버튼: fundamentals 워크플로를 이 종목으로 실행하고, 결과 파일이 바뀌면 화면을 자동으로 새로 그림
+const fundRunning = {};
+async function runFund(code) {
+  if (!store.get("ghToken")) {
+    $("settings").classList.add("show");
+    $("status").textContent = "재무·실적 분석을 실행하려면 먼저 GitHub 토큰을 등록해 주세요.";
+    $("settings").scrollIntoView({ behavior:"smooth" });
+    return;
+  }
+  if (fundRunning[code]) { toast("이미 분석 중이에요. 잠시만 기다려 주세요."); return; }
+  const path = `docs/data/fin/${safeName(code)}.json`;
+  const before = fundData?.code === code ? (fundData.analyzed_at || "") : "";
+  const setStatus = t => { if (current === code && $("fundStatus")) $("fundStatus").textContent = t; };
+  try {
+    const r = await fetch(`${API}/repos/${REPO}/actions/workflows/fundamentals.yml/dispatches`,
+      { method:"POST", headers: ghHeaders(), body: JSON.stringify({ ref:"main", inputs:{ codes: code } }) });
+    if (r.status === 404) throw new Error("fundamentals 워크플로가 아직 없어요. 안내대로 .github/workflows/fundamentals.yml 을 만들어 주세요.");
+    if (!r.ok) throw ghError(r.status);
+  } catch (e) { toast(e.message); return; }
+  fundRunning[code] = true;
+  if (current === code && $("fundRun")) $("fundRun").disabled = true;
+  toast("분석을 시작했어요. 보통 1~2분 걸리고, 끝나면 화면이 자동으로 바뀌어요.");
+  const t0 = Date.now();
+  try {
+    while (Date.now() - t0 < 8 * 60 * 1000) {
+      setStatus(`분석 중… ${Math.round((Date.now() - t0) / 1000)}초 (보통 1~2분)`);
+      await new Promise(res => setTimeout(res, 15000));
+      try {
+        const { data } = await ghGetJson(path, null);
+        if (data && (data.analyzed_at || "") > before && (data.health || data.error)) {
+          if (current === code) { fundData = data; renderFundCardsOnce(data); renderFund(data, code); }
+          toast(data.error ? `분석 실패: ${data.error}` : `${nameOf(code)} 재무·실적 분석이 끝났어요.`);
+          return;
+        }
+      } catch (e) { /* 다음 번에 다시 확인 */ }
+    }
+    setStatus("8분이 지나도 결과가 없어요. GitHub Actions 화면에서 fundamentals 실행 기록을 확인해 주세요.");
+  } finally {
+    delete fundRunning[code];
+    if (current === code && $("fundRun")) $("fundRun").disabled = false;
+  }
+}
+function renderFundCardsOnce(f) {   // 요약 카드를 다시 그릴 때 예전 카드는 지움
+  $("panel").querySelectorAll(".card.link").forEach(el => el.remove());
+  renderFundCards(f);
+}
+
+async function editWhisper(code, market, period, metric, cur) {
+  if (!store.get("ghToken")) {
+    $("settings").classList.add("show");
+    $("status").textContent = "기대치를 저장하려면 먼저 GitHub 토큰을 등록해 주세요.";
+    $("settings").scrollIntoView({ behavior:"smooth" });
+    return;
+  }
+  const ex = market === "KR" ? "예: 15.2조, 9800억" : "예: 2.75 (달러)";
+  const now = cur?.src === "수동" ? String(market === "KR" ? fv("영업이익", cur.v, "KR") : cur.v) : "";
+  const v = prompt(`${nameOf(code)} ${period} 분기 ${metric} 기대치(위스퍼)\n${ex}\n비워 두고 확인을 누르면 입력한 값을 지워요.`, now);
+  if (v == null) return;
+  const t = v.trim().replace(/,/g, "");
+  let val = null;
+  if (t) {
+    if (market === "KR") {
+      if (!/^-?\d+(\.\d+)?조(\d+(\.\d+)?억?)?$|^-?\d+(\.\d+)?억?$/.test(t.replace(/\s/g, ""))) { toast("형식이 맞지 않아요. 예: 15.2조, 9800억"); return; }
+      val = t;
+    } else {
+      val = Number(t.replace("$", ""));
+      if (isNaN(val)) { toast("숫자로 입력해 주세요. 예: 2.75"); return; }
+    }
+  }
+  toast("저장하는 중…");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, sha } = await ghGetJson("whispers.json", {});
+      if (val == null) { if (data[code]) { delete data[code][period]; if (!Object.keys(data[code]).length) delete data[code]; } }
+      else { data[code] = data[code] || {}; data[code][period] = val; }
+      await ghPutJson("whispers.json", data, sha, `기대치 ${val == null ? "삭제" : "입력"}: ${nameOf(code)} ${period}`);
+      toast(`저장했어요. 다음 분석(평일 16:00)부터 반영돼요.`, "지금 분석", runNow);
+      return;
+    } catch (e) {
+      if (e.status === 409 && attempt === 0) continue;
+      toast(e.message || "저장하지 못했어요."); return;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- GitHub 연결 (관심종목 저장)
 const API = "https://api.github.com";
 function ghHeaders() {
@@ -544,20 +820,22 @@ function ghHeaders() {
 const b64decode = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
 const b64encode = s => { const b = new TextEncoder().encode(s); let x = ""; b.forEach(c => x += String.fromCharCode(c)); return btoa(x); };
 
-async function ghGetWatch() {
-  const r = await fetch(`${API}/repos/${REPO}/contents/watchlist.json?ref=main&t=${Date.now()}`, { headers: ghHeaders(), cache:"no-store" });
-  if (r.status === 404) return { data: { KR: [], US: [] }, sha: null };
+async function ghGetJson(path, empty) {
+  const r = await fetch(`${API}/repos/${REPO}/contents/${path}?ref=main&t=${Date.now()}`, { headers: ghHeaders(), cache:"no-store" });
+  if (r.status === 404) return { data: empty, sha: null };
   if (!r.ok) throw ghError(r.status);
   const j = await r.json();
   return { data: JSON.parse(b64decode(j.content)), sha: j.sha };
 }
 
-async function ghPutWatch(data, sha, message) {
+async function ghPutJson(path, data, sha, message) {
   const body = { message, content: b64encode(JSON.stringify(data, null, 2) + "\n"), branch: "main" };
   if (sha) body.sha = sha;
-  const r = await fetch(`${API}/repos/${REPO}/contents/watchlist.json`, { method:"PUT", headers: ghHeaders(), body: JSON.stringify(body) });
+  const r = await fetch(`${API}/repos/${REPO}/contents/${path}`, { method:"PUT", headers: ghHeaders(), body: JSON.stringify(body) });
   if (!r.ok) throw ghError(r.status);
 }
+const ghGetWatch = () => ghGetJson("watchlist.json", { KR: [], US: [] });
+const ghPutWatch = (data, sha, message) => ghPutJson("watchlist.json", data, sha, message);
 
 function ghError(status) {
   const msg = { 401: "토큰이 올바르지 않거나 만료됐어요. ⚙️에서 다시 등록해 주세요.",
