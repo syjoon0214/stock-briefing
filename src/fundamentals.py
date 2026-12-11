@@ -32,6 +32,8 @@ import numpy as np
 import pandas as pd
 import requests
 
+from . import dart, kis
+
 KST = ZoneInfo("Asia/Seoul")
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                      "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
@@ -1132,7 +1134,7 @@ def _trend(annual, quarter, market, earn):
 
 
 # ---------------------------------------------------------------- ④ 지금 가격은 비싼가?
-def _value(annual, quarter, market, df, cycle):
+def _value(annual, quarter, market, df, cycle, target: dict | None = None):
     if df is None or getattr(df, "empty", True):
         return {"level": "na", "label": "주가 없음", "head": "주가를 못 가져와 계산하지 않았어요", "lines": [], "notes": []}
     price, asof = _f(df["Close"].iloc[-1]), df.index[-1].strftime("%Y-%m-%d")
@@ -1180,9 +1182,17 @@ def _value(annual, quarter, market, df, cycle):
     fe, fp = _first_est(annual, "EPS")
     if fe and fe > 0 and price:
         lines.append(f"{fp[:4]}년 추정 이익 기준 PER {price / fe:.1f}배")
+    if target and price:
+        up = (target["avg"] / price - 1) * 100
+        lt = target["latest"]
+        where = f"현재가보다 {up:.0f}% 높음" if up >= 0 else f"현재가가 이미 {-up:.0f}% 넘어섬"
+        lines.append(f"증권사 목표주가 평균 {target['avg']:,.0f}원 — {where} (최근 {target['days']}일 {target['n']}건, "
+                     f"{target['low']:,.0f}~{target['high']:,.0f}원, 가장 최근 {lt['date']} "
+                     f"{lt['opinion'] or '의견'} {lt['target']:,.0f}원)")
+    tnote = ["목표주가는 증권사 추정이라 참고만 하세요. 판정(싼 편·비싼 편)은 회사 자신의 과거 PER·PBR로만 내려요."] if target else []
     if not marks:
         return {"level": "na", "label": "비교 자료 부족", "head": lines[0] if lines else "가격 비교 자료가 부족해요",
-                "lines": lines, "notes": [], "asof": asof}
+                "lines": lines, "notes": tnote, "asof": asof}
     ms = dict(marks)
     if -1 in ms.values() and 1 in ms.values():
         level = "mixed"
@@ -1199,17 +1209,18 @@ def _value(annual, quarter, market, df, cycle):
                      "(업황을 타는 종목에서 흔히 말하는 '낮은 PER 착시').")
     if level == "mixed" and ms.get("PER") == -1:
         notes.append("이익이 급증할 때 흔한 조합이에요. 결국 지금 이익이 유지되느냐가 핵심이에요.")
+    notes += tnote
     head = f"{label} — " + " · ".join(x.split(" — ")[0] for x in lines[:2])
     return {"level": level, "label": label, "head": head, "lines": lines, "notes": notes, "asof": asof, "price": price,
             "basis": "지금 값이 회사 자신의 과거 연말 평균보다 20% 이상 낮으면 '낮음', 25% 이상 높으면 '높음'"}
 
 
-def review(annual, quarter, market, financial, extra, df, earn) -> dict:
+def review(annual, quarter, market, financial, extra, df, earn, target: dict | None = None) -> dict:
     """재무를 네 가지 질문으로 해석: 점수 대신 숫자·기준이 담긴 문장. 비교 대상은 회사 자신의 과거."""
     rk = _risk(annual, quarter, market, financial, extra or {})
     cy = _cycle(annual, quarter, market, financial)
     tr = _trend(annual, quarter, market, earn)
-    va = _value(annual, quarter, market, df, cy)
+    va = _value(annual, quarter, market, df, cy, target)
     parts = [f"재무 {rk['label']}"]
     if cy["level"] != "na":
         parts.append(f"업황 {cy['label']}")
@@ -1295,13 +1306,68 @@ def analyze(market: str, code: str, name: str, df, cfg: dict, prev: dict | None,
             quarter["rows"].setdefault("매출액", [None] * len(quarter["periods"]))[-1] = _r(obs["pending"]["vals"]["매출액"], 2)
             quarter["rows"].setdefault("EPS", [None] * len(quarter["periods"]))[-1] = _r(obs["pending"]["vals"]["EPS"], 2)
 
-    earn = track_earnings(prev_earn, obs, market, code, df, today, th, manual, ew,
-                          date_lookup=naver_prelim_dates if market == "KR" else None)
+    target, used, notes = None, [], []
+    date_lookup = None
+    if market == "KR":
+        date_lookup = naver_prelim_dates
+        if dart.enabled():
+            try:
+                fig = dart.annual_figures(code, today)
+                merge_dart(annual, fig)
+                used.append(f"오픈DART({fig['fs']} 사업보고서 {fig['year']})")
+                if fig.get("interest_basis") == "현금흐름표 이자 지급액":
+                    notes.append("이자보상배율은 손익계산서에 이자비용이 따로 없어 현금흐름표의 이자 지급액으로 계산했어요.")
+            except Exception as e:
+                tried.append(f"오픈DART: {str(e)[:160]}")
+            date_lookup = _dart_dates
+        if kis.enabled():
+            try:
+                target = kis.target_prices(code, today=today)
+                if target:
+                    used.append("한국투자증권(목표주가)")
+            except Exception as e:
+                tried.append(f"한국투자증권: {str(e)[:160]}")
+    if used:
+        source += " + " + " + ".join(used)
+
+    earn = track_earnings(prev_earn, obs, market, code, df, today, th, manual, ew, date_lookup=date_lookup)
+    rv = review(annual, quarter, market, financial, extra, df, earn, target)
+    rv["risk"]["notes"] += notes
     return {"v": 1, "code": code, "name": name, "market": market, "updated": today.isoformat(),
             "analyzed_at": datetime.now(KST).isoformat(timespec="minutes"),
             "source": source, "source_errors": tried, "sector": sector, "financial": financial, "units": units,
-            "annual": annual, "quarter": quarter,
-            "review": review(annual, quarter, market, financial, extra, df, earn), "earn": earn}
+            "annual": annual, "quarter": quarter, "target": target, "review": rv, "earn": earn}
+
+
+def _dart_dates(code: str) -> list[date]:
+    """잠정실적 공시일: 오픈DART 우선, 실패하면 네이버 공시 목록."""
+    try:
+        ds = dart.prelim_dates(code)
+        if ds:
+            return ds
+    except Exception:
+        pass
+    return naver_prelim_dates(code)
+
+
+def merge_dart(annual: dict, fig: dict) -> None:
+    """오픈DART 사업보고서 값(억원)을 연간 표에 합침: 영업현금흐름·잉여현금흐름·이자보상배율.
+    표의 결산 연도와 사업연도가 같은 열에 넣어요 (추정 열은 건드리지 않음)."""
+    n = len(annual["periods"])
+    for k in ("영업현금흐름", "잉여현금흐름", "이자보상배율"):
+        annual["rows"].setdefault(k, [None] * n)
+    ops = annual["rows"].get("영업이익") or [None] * n
+    for i, (p, est) in enumerate(zip(annual["periods"], annual["est"])):
+        v = fig["rows"].get(int(p[:4]))
+        if est or not v:
+            continue
+        if v.get("영업현금흐름") is not None:
+            annual["rows"]["영업현금흐름"][i] = _r(v["영업현금흐름"], 1)
+        if v.get("잉여현금흐름") is not None:
+            annual["rows"]["잉여현금흐름"][i] = _r(v["잉여현금흐름"], 1)
+        ie, op = v.get("이자비용"), ops[i] if i < len(ops) else None
+        if ie is not None and op is not None and ie >= 0.5:      # 이자비용 0.5억원 미만이면 사실상 무차입
+            annual["rows"]["이자보상배율"][i] = _r(op / ie, 1)
 
 
 def earn_text(rep: dict, market: str) -> str:
