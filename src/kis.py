@@ -69,7 +69,7 @@ def _num(x):
     return v if v > 0 else None
 
 
-def target_prices(code: str, days: int = 120, today: date | None = None) -> dict | None:
+def target_prices(code: str, days: int = 90, today: date | None = None) -> dict | None:
     """최근 days일 증권사 목표주가: 건수, 평균, 중앙값, 가장 최근 의견."""
     today = today or date.today()
     j = _get("/uapi/domestic-stock/v1/quotations/invest-opinion", "FHKST663300C0", {

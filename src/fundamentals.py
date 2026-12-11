@@ -1183,10 +1183,10 @@ def _value(annual, quarter, market, df, cycle, target: dict | None = None):
     if fe and fe > 0 and price:
         lines.append(f"{fp[:4]}년 추정 이익 기준 PER {price / fe:.1f}배")
     if target and price:
-        up = (target["avg"] / price - 1) * 100
+        up = (target["median"] / price - 1) * 100            # 오래된·튀는 목표가에 덜 흔들리게 중앙값 사용
         lt = target["latest"]
         where = f"현재가보다 {up:.0f}% 높음" if up >= 0 else f"현재가가 이미 {-up:.0f}% 넘어섬"
-        lines.append(f"증권사 목표주가 평균 {target['avg']:,.0f}원 — {where} (최근 {target['days']}일 {target['n']}건, "
+        lines.append(f"증권사 목표주가 중앙값 {target['median']:,.0f}원 — {where} (최근 {target['days']}일 {target['n']}건, "
                      f"{target['low']:,.0f}~{target['high']:,.0f}원, 가장 최근 {lt['date']} "
                      f"{lt['opinion'] or '의견'} {lt['target']:,.0f}원)")
     tnote = ["목표주가는 증권사 추정이라 참고만 하세요. 판정(싼 편·비싼 편)은 회사 자신의 과거 PER·PBR로만 내려요."] if target else []
