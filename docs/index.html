@@ -184,7 +184,7 @@
   ★ = 관심종목 (텔레그램·Claude 브리핑 대상). 검색은 국내 상장 전체와 미국 S&amp;P500·나스닥100 종목이에요.
   초록 띠 = 매수 검토 구간, 빨간 띠 = 매도 검토 구간, 진한 선 = 손절 기준 (모두 오늘 기준).
   ▲매수 ▼매도 = 이 구간 전략을 과거에 적용했을 때 사고판 지점(장중 가격 기준, 수수료 제외, "과거 매매 보기"로 켜기).
-  📊 재무·실적 분석은 버튼을 누를 때만 실행돼요. 재무 건전성 = 공개 재무 수치를 정해진 기준으로 점수화한 것, 실적 판정 = 발표 실적을 컨센서스·기대치와 비교한 것(국내 영업이익, 미국 EPS 기준). 기대치(추정)는 실제 위스퍼 넘버가 아닌 추정값이에요.
+  📊 재무·실적 분석은 버튼을 누를 때만 실행돼요. 재무 해석 = 점수 대신 망할 위험·업황·이익 추세·가격 수준을 그 회사의 과거와 비교한 것, 실적 판정 = 발표 실적을 컨센서스·기대치와 비교한 것(국내 영업이익, 미국 EPS 기준). 기대치(추정)는 실제 위스퍼 넘버가 아닌 추정값이에요.
   모든 수치는 규칙으로 계산한 참고값이며 투자 권유가 아닙니다.
 </footer>
 <div class="toast" id="toast"></div>
@@ -578,13 +578,12 @@ function fv(k, v, m) {   // src/fundamentals.py 의 fmt_value 와 같은 규칙 
   if (v == null || isNaN(v)) return "-";
   const n = (x, d=0) => Number(x).toLocaleString("ko-KR", {minimumFractionDigits:d, maximumFractionDigits:d});
   if (AMOUNT.has(k)) return m === "KR" ? (Math.abs(v) >= 10000 ? n(v/10000, 1) + "조" : n(v) + "억")
-                                       : (Math.abs(v) >= 1000 ? "$" + n(v/1000, 2) + "B" : "$" + n(v) + "M");
-  if (PERSHARE.has(k)) return m === "KR" ? n(v) + "원" : "$" + n(v, 2);
+                                       : (v < 0 ? "-" : "") + (Math.abs(v) >= 1000 ? "$" + n(Math.abs(v)/1000, 2) + "B" : "$" + n(Math.abs(v)) + "M");
+  if (PERSHARE.has(k)) return m === "KR" ? n(v) + "원" : (v < 0 ? "-" : "") + "$" + n(Math.abs(v), 2);
   if (TIMES.has(k)) return n(v, 1) + "배";
   return n(v, 1) + "%";
 }
 const sgn = (x, d=1) => x == null ? "-" : `<span class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${x > 0 ? "+" : ""}${Number(x).toFixed(d)}%</span>`;
-const gradeCls = g => ({"우수":"good","양호":"good","보통":"mid","주의":"warn","위험":"bad"}[g] || "mid");
 const wLabel = w => !w ? "기대치" : w.src === "추정" ? "기대치(추정)" : w.src === "Earnings Whispers" ? "위스퍼(EW)" : "입력한 기대치";
 const LEVEL_ICON = { surprise:"🎉", shock:"💥", inline:"➖" };
 let fundData = null;
@@ -602,11 +601,11 @@ async function loadFund(code) {
 }
 
 function renderFundCards(f) {   // 위쪽 요약 카드 (누르면 아래 자세히 보기로 이동)
-  if (!f || f.error || !f.health || !$("panel").querySelector(".card")) return;
-  const H = f.health || {}, last = f.earn?.history?.[0];
+  if (!f || f.error || !f.review || !$("panel").querySelector(".card")) return;
+  const R = f.review, last = f.earn?.history?.[0];
   let html = "";
-  if (H.grade) html += card("link", "재무 건전성", `${esc(H.grade)}${H.score != null ? ` · ${H.score}점` : ""}`,
-    (H.cats || []).map(c => `${c.name} ${c.score}`).join(" · ") + (H.flags?.length ? `<br>⚠️ ${esc(H.flags.join(", "))}` : ""));
+  html += card("link", "재무 한눈에", `🛡️ ${esc(R.risk.label)}`,
+    [R.cycle, R.trend, R.value].filter(x => x && x.level !== "na").map(x => esc(x.label)).join(" · "));
   if (last) html += card("link", `최근 실적 (${last.period})`, `${LEVEL_ICON[last.level] || ""} ${esc(last.verdict)}`,
     `${last.metric} 컨센서스 대비 ${sgn(last.s_cons)}` + (last.s_whisper != null ? ` · ${wLabel(last.whisper)} 대비 ${sgn(last.s_whisper)}` : ""));
   else if (f.earn?.next) html += card("link", `다음 실적 (${f.earn.next.period})`, f.earn.next.date || "발표일 미정",
@@ -626,14 +625,14 @@ function finTable(t, m, keys) {
 function fundBar(f) {   // 📊 분석 버튼 + 마지막 분석 시각 + 실적 발표 알림
   const at = f?.analyzed_at ? f.analyzed_at.replace("T", " ").slice(0, 16) : null;
   let h = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0">
-    <button class="hbtn primary" id="fundRun">📊 ${f?.health ? "재무·실적 다시 분석" : "재무·실적 분석"}</button>
+    <button class="hbtn primary" id="fundRun">📊 ${f?.review || f?.health ? "재무·실적 다시 분석" : "재무·실적 분석"}</button>
     <span class="small" id="fundStatus">${at ? `마지막 분석 ${esc(at)}` : "아직 분석한 적 없음"} · 누르면 1~2분 뒤 결과가 나와요</span></div>`;
   if (f?.snap_error) h += `<div class="small" style="color:#b91c1c">컨센서스 기록 실패 (${esc(f.snap_err_at || "")}): ${esc(f.snap_error)}</div>`;
-  if (f?.health && f.source_errors?.length) h += `<div class="small">이번 분석에서 접속 실패한 출처: ${esc(f.source_errors.join(" / "))}</div>`;
+  if (f?.review && f.source_errors?.length) h += `<details><summary class="small">데이터 출처 상태 (먼저 시도한 출처 ${f.source_errors.length}곳 접속 실패 → 다른 출처 사용)</summary><div class="small">${esc(f.source_errors.join(" / "))}</div></details>`;
   const E = f?.earn || {}, done = new Set((E.history || []).map(r => r.period));
   const fresh = Object.entries(E.track || {}).filter(([p, t]) => t.seen && !done.has(p));
   if (fresh.length) h += `<div class="ebox" style="background:#fff7ed;border-color:#fdba74">🔔 ${fresh.map(([p, t]) =>
-    `<b>${esc(p)}</b> 분기 실적이 나왔어요 (${esc(t.seen)} 확인)`).join(", ")}. ${f?.health ? "다시 분석" : "분석"}을 누르면 발표 전 컨센서스·기대치와 비교해 판정해요.</div>`;
+    `<b>${esc(p)}</b> 분기 실적이 나왔어요 (${esc(t.seen)} 확인)`).join(", ")}. ${f?.review ? "다시 분석" : "분석"}을 누르면 발표 전 컨센서스·기대치와 비교해 판정해요.</div>`;
   return h;
 }
 
@@ -657,6 +656,28 @@ function nextBlock(f) {
         <span class="small">뉴스·Earnings Whispers 등에서 본 기대치를 넣으면 그 값과 비교해요</span></div></div>`;
 }
 
+const RISK_CLS = { pass:"good", caution:"warn", risk:"bad" };
+const CYCLE_CLS = { boom:"warn", normal:"mid", slump:"warn", turnaround:"good" };
+const TREND_CLS = { up:"good", flat:"mid", down:"bad" };
+const VALUE_CLS = { cheap:"good", fair:"mid", rich:"warn", mixed:"warn" };
+function qBox(icon, q, x, cls, m) {   // 질문 하나: 답(배지) + 숫자 문장 + 기준 + 참고
+  if (!x) return "";
+  let h = `<div class="ebox"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px">
+    <b>${icon} ${q}</b><span class="badge ${cls[x.level] || "mid"}">${esc(x.label)}</span>${x.asof ? `<span class="small">주가 ${esc(x.asof)} 기준</span>` : ""}</div>`;
+  if (x.items?.length) {
+    const ST = { ok:["✓","st-good","괜찮음"], caution:["!","st-ok","주의"], risk:["✗","st-bad","위험"] };
+    h += `<div class="tbl wrap" style="margin-top:6px"><table><tbody>` + x.items.map(i =>
+      `<tr><td><b>${esc(i.k)}</b> <span class="small">${esc(i.period || "")}</span><br><span class="small">기준: ${esc(i.basis)}</span></td>
+       <td>${i.shown ? esc(i.shown) : fv(i.k, i.v, m)}</td><td><span class="${ST[i.st][1]}">${ST[i.st][0]}</span> ${ST[i.st][2]}</td></tr>`).join("") +
+      `</tbody></table></div>`;
+  }
+  if (x.lines?.length) h += `<ul style="margin:6px 0 0;padding-left:18px">${x.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`;
+  else if (!x.items?.length && x.head) h += `<div class="small" style="margin-top:4px">${esc(x.head)}</div>`;
+  if (x.basis) h += `<div class="small" style="margin-top:4px">기준: ${esc(x.basis)}</div>`;
+  h += (x.notes || []).map(n => `<div class="small">💡 ${esc(n)}</div>`).join("");
+  return h + `</div>`;
+}
+
 function renderFund(f, code) {
   const box = $("fund"), title = `<h3>🏦 재무 건전성 · 📢 실적 발표</h3>`;
   const wire = () => {
@@ -664,30 +685,24 @@ function renderFund(f, code) {
     const N = f?.earn?.next;
     if ($("whisperBtn") && N) $("whisperBtn").onclick = () => editWhisper(code, f.market, N.period, f.earn.metric || (f.market === "KR" ? "영업이익" : "EPS"), N.whisper);
   };
-  if (!f || f.error || !f.health) {
+  if (!f || f.error || !f.review) {
     let h = title + fundBar(f);
     if (f?.error) h += `<div class="info" style="padding:4px 0">지난 분석이 실패했어요: ${esc(f.error)}</div>`;
-    else h += `<div class="info" style="padding:4px 0">재무 건전성과 실적 판정은 버튼을 누를 때만 분석해요 (실적은 분기마다 나오니까요).
+    else h += `<div class="info" style="padding:4px 0">${f?.health ? "예전 방식(점수)으로 분석한 결과라 다시 분석이 필요해요. " : ""}재무 해석과 실적 판정은 버튼을 누를 때만 분석해요 (실적은 분기마다 나오니까요).
       ${f?.snap_at ? `국내 관심종목이라 발표 전 컨센서스는 매일 기록하고 있어요 (마지막 ${esc(f.snap_at)}). 실적이 나온 뒤 분석하면 이 기록과 비교해요.` : ""}</div>`;
     if (f && !f.error) h += nextBlock(f);
     box.innerHTML = h; wire();
     return;
   }
-  const m = f.market, H = f.health || {}, E = f.earn || {}, mt = E.metric;
-  let h = `<h3>🏦 재무 건전성 <span class="badge ${gradeCls(H.grade)}">${esc(H.grade || "-")}${H.score != null ? ` ${H.score}점` : ""}</span></h3>` + fundBar(f) +
-    `<div class="small">${esc(f.updated)} 기준 · 출처 ${esc(f.source)}${f.sector ? ` · 업종 ${esc(f.sector)}` : ""} · 금액 단위 ${m === "KR" ? "억원 (1조 = 10,000억)" : "백만 달러"}</div>`;
-  if (H.flags?.length) h += `<div>${H.flags.map(x => `<span class="flag">⚠️ ${esc(x)}</span>`).join("")}</div>`;
-  if (H.cats?.length) h += `<div class="bars">${H.cats.map(c => {
-      const col = c.score >= 65 ? "#22c55e" : c.score >= 45 ? "#9ca3af" : c.score >= 30 ? "#f59e0b" : "#ef4444";
-      return `<span>${c.name}</span><div class="bar"><i style="width:${c.score}%;background:${col}"></i></div><b>${c.score}</b>`; }).join("")}</div>`;
-  if (H.checks?.length) {
-    const ST = { good:["✓","st-good","양호"], ok:["△","st-ok","보통"], bad:["✗","st-bad","주의"] };
-    h += `<div class="tbl wrap"><table><thead><tr><th>항목 <span class="small">(기간 · 기준)</span></th><th>값</th><th>판정</th></tr></thead><tbody>` +
-      H.checks.map(c => `<tr><td><b>${esc(c.k)}</b> <span class="small">${esc(c.period || "")}</span><br><span class="small">${esc(c.basis)}</span></td>
-        <td>${c.shown ? esc(c.shown) : fv(c.k, c.v, m)}</td>
-        <td><span class="${ST[c.st][1]}">${ST[c.st][0]}</span> ${ST[c.st][2]}</td></tr>`).join("") + `</tbody></table></div>`;
-  }
-  if (H.notes?.length) h += H.notes.map(n => `<div class="small">· ${esc(n)}</div>`).join("");
+  const m = f.market, R = f.review, E = f.earn || {}, mt = E.metric;
+  let h = `<h3>🏦 재무 한눈에</h3>` + fundBar(f) +
+    `<div class="ebox" style="font-size:15px"><b>${esc(R.summary)}</b>
+      <div class="small" style="margin-top:4px">${esc(f.updated)} 기준 · 출처 ${esc(f.source)}${f.sector ? ` · 업종 ${esc(f.sector)}` : ""} · 금액 단위 ${m === "KR" ? "억원 (1조 = 10,000억)" : "백만 달러"}
+      · 점수 대신, 같은 회사의 과거와 비교한 숫자와 기준을 그대로 보여줘요</div></div>`;
+  h += qBox("🛡️", "망할 위험이 있나?", R.risk, RISK_CLS, m);
+  h += qBox("🔁", "업황은 어디쯤인가?", R.cycle, CYCLE_CLS, m);
+  h += qBox("📈", "이익은 늘어나는 중인가?", R.trend, TREND_CLS, m);
+  h += qBox("💰", "지금 가격은 비싼가?", R.value, VALUE_CLS, m);
   const keysA = ["매출액","영업이익","당기순이익","영업이익률","순이익률","ROE","부채비율","당좌비율","유보율","이자보상배율","영업현금흐름","잉여현금흐름","EPS","PER","PBR","주당배당금","시가배당률","배당성향"];
   h += `<details><summary>연간 · 분기 실적 표 보기 ((E) = 증권사 추정치)</summary>
         <h4>연간</h4>${finTable(f.annual, m, keysA)}<h4>분기</h4>${finTable(f.quarter, m, keysA)}</details>`;
@@ -757,7 +772,7 @@ async function runFund(code) {
       await new Promise(res => setTimeout(res, 15000));
       try {
         const { data } = await ghGetJson(path, null);
-        if (data && (data.analyzed_at || "") > before && (data.health || data.error)) {
+        if (data && (data.analyzed_at || "") > before && (data.review || data.error)) {
           if (current === code) { fundData = data; renderFundCardsOnce(data); renderFund(data, code); }
           toast(data.error ? `분석 실패: ${data.error}` : `${nameOf(code)} 재무·실적 분석이 끝났어요.`);
           return;
