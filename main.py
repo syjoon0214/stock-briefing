@@ -104,8 +104,9 @@ def run_fund(codes: list[str], cfg: dict, demo: bool) -> None:
         prev = load_fin(code)
         name = name if name != code else (prev or {}).get("name") or code
         try:
-            df = (data.demo_ohlcv(k + 1, cfg["lookback_days"], 60000 if market == "KR" else 150) if demo
-                  else data.fetch_ohlcv(code, cfg["lookback_days"]))
+            days = max(cfg["lookback_days"], 1900)   # 가격 수준(과거 연말 PER·PBR) 비교용으로 5년 넘게
+            df = (data.demo_ohlcv(k + 1, days, 60000 if market == "KR" else 150) if demo
+                  else data.fetch_ohlcv(code, days))
         except Exception as e:                # 주가가 없어도 재무 분석은 진행 (주가 반응만 빠짐)
             print(f"[경고] {code} 주가 수집 실패: {e}")
             df = None
@@ -116,7 +117,7 @@ def run_fund(codes: list[str], cfg: dict, demo: bool) -> None:
                 fin["snap_at"] = prev["snap_at"]
             export.write_json(fin_path(code), fin, compact=True)
             r = {"market": market, "code": code, "name": name, "fund": fundamentals.brief(fin)}
-            print(f"[완료] {name} ({code}) 재무 {fin['health'].get('grade')}")
+            print(f"[완료] {name} ({code}) {fin['review']['summary']}")
         except Exception as e:
             msg = str(e)[:200] or type(e).__name__
             print(f"[실패] {name} ({code}) 재무·실적 분석: {msg}")
@@ -163,7 +164,7 @@ def attach_fund(results: list[dict]) -> None:
         if p.exists():
             try:
                 fin = json.loads(p.read_text(encoding="utf-8"))
-                if fin.get("health"):
+                if fin.get("review"):
                     r["fund"] = {**fundamentals.brief(fin), "analyzed_at": fin.get("analyzed_at")}
             except Exception:
                 pass
