@@ -1,6 +1,6 @@
 {
  "run_date": "2026-12-11",
- "generated_at": "2026-12-11T08:43:48+09:00",
+ "generated_at": "2026-12-11T21:57:04+09:00",
  "demo": false,
  "note": "매수/매도 구간은 규칙 기반 참고 수치이며 투자 권유가 아님",
  "stocks": [
@@ -10,42 +10,42 @@
    "name": "삼성전자",
    "exch": "",
    "levels": {
-    "date": "2026-12-10",
-    "close": 186700.0,
-    "change_pct": 2.36,
-    "rsi": 44.9,
-    "bb_pctb": 0.47,
-    "atr": 11818.04,
+    "date": "2026-12-11",
+    "close": 179500.0,
+    "change_pct": -3.86,
+    "rsi": 41.4,
+    "bb_pctb": 0.29,
+    "atr": 11745.32,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
      "low": 166000.0,
-     "high": 168836.23,
+     "high": 169646.62,
      "basis": [
       "볼린저 하단",
       "최근 20일 저점"
      ]
     },
     "sell_zone": {
-     "low": 182095.98,
-     "high": 193914.02,
+     "low": 180657.34,
+     "high": 192402.66,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 154181.96
+    "stop": 154254.68
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 245.74,
+    "buy_hold_pct": 232.41,
     "open_trade": {
      "entry_date": "2026-12-03",
      "entry": 195500.0,
      "target": 213429.1,
      "stop": 172127.71,
-     "return_now_pct": -4.5
+     "return_now_pct": -8.18
     },
     "trades": 52,
     "win_rate": 73.1,
@@ -106,18 +106,6 @@
       "reason": "익절"
      }
     ]
-   },
-   "fund": {
-    "grade": "우수",
-    "score": 100,
-    "flags": [],
-    "weak": [],
-    "next": {
-     "period": "2026.12",
-     "date": null,
-     "text": "컨센서스 영업이익 129.1조"
-    },
-    "analyzed_at": "2026-12-11T01:36+09:00"
    }
   },
   {
@@ -126,52 +114,52 @@
    "name": "SK하이닉스",
    "exch": "",
    "levels": {
-    "date": "2026-12-10",
-    "close": 1253000.0,
-    "change_pct": 1.7,
-    "rsi": 50.5,
-    "bb_pctb": 0.7,
-    "atr": 97223.35,
+    "date": "2026-12-11",
+    "close": 1194000.0,
+    "change_pct": -4.71,
+    "rsi": 46.5,
+    "bb_pctb": 0.54,
+    "atr": 96707.4,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 1134988.32,
-     "high": 1232211.68,
+     "low": 1133296.3,
+     "high": 1230003.7,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
     "sell_zone": {
-     "low": 1356281.67,
-     "high": 1402583.33,
+     "low": 1352931.38,
+     "high": 1394433.33,
      "basis": [
       "볼린저 상단",
       "60일선"
      ]
     },
-    "stop": 1037764.97
+    "stop": 1036588.9
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 635.33,
+    "buy_hold_pct": 594.99,
     "open_trade": {
      "entry_date": "2026-12-07",
      "entry": 1230535.99,
      "target": 1352120.1,
      "stop": 1017192.04,
-     "return_now_pct": 1.83
+     "return_now_pct": -2.97
     },
-    "trades": 46,
-    "win_rate": 67.4,
-    "avg_return": 2.27,
-    "total_return": 112.53,
+    "trades": 45,
+    "win_rate": 66.7,
+    "avg_return": 2.17,
+    "total_return": 99.39,
     "worst": -23.77,
     "best": 29.69,
     "avg_days": 6.3,
     "reasons": {
-     "익절": 30,
+     "익절": 29,
      "손절": 13,
      "기간 만료": 3
     },
@@ -549,7 +537,7 @@
     "change_pct": -8.55,
     "rsi": 38.8,
     "bb_pctb": 0.32,
-    "atr": 11.36,
+    "atr": 11.41,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
@@ -561,14 +549,14 @@
      ]
     },
     "sell_zone": {
-     "low": 87.34,
-     "high": 98.71,
+     "low": 87.32,
+     "high": 98.73,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 55.66
+    "stop": 55.61
    },
    "backtest": {
     "method": "구간 전략",
@@ -640,34 +628,6 @@
       "reason": "손절"
      }
     ]
-   },
-   "fund": {
-    "grade": "우수",
-    "score": 100,
-    "flags": [],
-    "weak": [],
-    "earn": {
-     "period": "2026.09",
-     "date": "2026-10-29",
-     "verdict": "어닝 서프라이즈",
-     "level": "surprise",
-     "metric": "EPS",
-     "s_cons": 6.7,
-     "s_whisper": -3.0,
-     "whisper_src": "추정",
-     "reaction_pct": -13.47,
-     "new": false,
-     "text": "EPS $6.19 (컨센서스 $5.80 대비 +6.7%, 기대치(추정) $6.38 대비 -3.0%), 주가 반응 -13.5%",
-     "notes": [
-      "컨센서스는 넘었지만 기대치(추정)에는 못 미침 — 실적이 좋아도 주가가 약할 수 있는 유형"
-     ]
-    },
-    "next": {
-     "period": "2026.12",
-     "date": "2027-02-11",
-     "text": "컨센서스 EPS $7.14 (30일 전 대비 +0.0%), 기대치(추정) $7.86"
-    },
-    "analyzed_at": "2026-12-11T01:39+09:00"
    }
   }
  ]
