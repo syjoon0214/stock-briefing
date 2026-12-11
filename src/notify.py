@@ -67,13 +67,11 @@ def build_fund_message(results: list[dict], page_url: str | None) -> str:
             continue
         f = r["fund"]
         lines.append(f"<b>{name}</b> ({r['code']})")
-        if f.get("grade"):
-            g = f"재무 건전성: {f['grade']}" + (f" ({f['score']}점)" if f.get("score") is not None else "")
-            if f.get("flags"):
-                g += " · ⚠️ " + ", ".join(f["flags"])
-            elif f.get("weak"):
-                g += " · 약점: " + ", ".join(f["weak"])
-            lines.append(html.escape(g))
+        for icon, key, title in (("🛡️", "risk", "망할 위험"), ("🔁", "cycle", "업황"), ("📈", "trend", "이익 추세"),
+                                 ("💰", "value", "가격 수준")):
+            t = (f.get("lines") or {}).get(key)
+            if t:
+                lines.append(html.escape(f"{icon} {title}: {t}"))
         e = f.get("earn")
         if e:
             lines.append(html.escape(f"최근 실적({e['period']}, {e.get('date') or '-'}): "

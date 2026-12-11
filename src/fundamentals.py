@@ -90,9 +90,10 @@ def fmt_value(key: str, v, market: str) -> str:
     if key in AMOUNT_ROWS:
         if market == "KR":
             return f"{v / 10000:,.1f}조" if abs(v) >= 10000 else f"{v:,.0f}억"
-        return f"${v / 1000:,.2f}B" if abs(v) >= 1000 else f"${v:,.0f}M"
+        sign, v = ("-" if v < 0 else ""), abs(v)
+        return f"{sign}${v / 1000:,.2f}B" if v >= 1000 else f"{sign}${v:,.0f}M"
     if key in PER_SHARE_ROWS:
-        return f"{v:,.0f}원" if market == "KR" else f"${v:,.2f}"
+        return f"{v:,.0f}원" if market == "KR" else ("-" if v < 0 else "") + f"${abs(v):,.2f}"
     if key in TIMES_ROWS:
         return f"{v:,.1f}배"
     return f"{v:,.1f}%"
@@ -322,7 +323,7 @@ class KRDataError(ValueError):
 def fetch_kr(code: str) -> dict:
     """국내 재무 요약 + 컨센서스: 출처를 차례로 시도하고, 모두 실패하면 각 출처의 응답 상태를 오류에 담음."""
     tried = []
-    for name, fn in (("네이버 금융", _kr_naver), ("FnGuide", _kr_fnguide), ("네이버 모바일", _kr_naver_mobile)):
+    for name, fn in (("네이버 모바일", _kr_naver_mobile), ("네이버 금융", _kr_naver), ("FnGuide", _kr_fnguide)):
         try:
             raw = fn(code)
             ok = any(x is not None for part in ("annual", "quarter")
@@ -407,10 +408,11 @@ def fetch_us(code: str) -> dict:
     bal_a = _safe(lambda: t.get_balance_sheet(freq="yearly"), pd.DataFrame())
     cf_a = _safe(lambda: t.get_cash_flow(freq="yearly"), pd.DataFrame())
     inc_q = _safe(lambda: t.get_income_stmt(freq="quarterly"), pd.DataFrame())
+    bal_q = _safe(lambda: t.get_balance_sheet(freq="quarterly"), pd.DataFrame())
     if getattr(inc_a, "empty", True) and getattr(inc_q, "empty", True):
         raise ValueError("야후 파이낸스 재무제표 없음")
     return {
-        "inc_a": inc_a, "bal_a": bal_a, "cf_a": cf_a, "inc_q": inc_q,
+        "inc_a": inc_a, "bal_a": bal_a, "cf_a": cf_a, "inc_q": inc_q, "bal_q": bal_q,
         "hist": _safe(lambda: t.earnings_history, pd.DataFrame()),
         "dates": _safe(lambda: t.get_earnings_dates(limit=12), pd.DataFrame()),
         "eps_est": _safe(lambda: t.earnings_estimate, pd.DataFrame()),
@@ -444,6 +446,7 @@ def us_tables(raw: dict, scale: float = 1e6) -> dict:
     inv = _row(bal, "Inventory")
     ocf = _row(cf, "OperatingCashFlow")
     fcf = _row(cf, "FreeCashFlow")
+    shares = _row(bal, "OrdinarySharesNumber", "ShareIssued")
 
     years = sorted(set(rev.dropna().index) | set(ni.dropna().index))[-4:]
     annual = {"periods": [plabel(y) for y in years], "est": [False] * len(years), "rows": {}}
@@ -466,7 +469,9 @@ def us_tables(raw: dict, scale: float = 1e6) -> dict:
             "부채비율": None if not e_ or e_ <= 0 or l_ is None else l_ / e_ * 100,
             "당좌비율": None if not cl_ or ca_ is None else (ca_ - inv_) / cl_ * 100,
             "이자보상배율": None if o_ is None or not ie or abs(ie) < 1 else o_ * M / abs(ie),
-            "영업현금흐름": g(ocf, y, M), "잉여현금흐름": g(fcf, y, M), "EPS": g(eps, y),
+            "영업현금흐름": g(ocf, y, M), "잉여현금흐름": g(fcf, y, M),
+            "EPS": g(eps, y) if g(eps, y) is not None else (g(ni, y) / g(shares, y) if g(ni, y) is not None and g(shares, y) else None),
+            "BPS": None if not e_ or not g(shares, y) else e_ / g(shares, y),
         }
         for k, v in vals.items():
             R.setdefault(k, []).append(_r(v, 2))
@@ -490,10 +495,19 @@ def us_tables(raw: dict, scale: float = 1e6) -> dict:
     qni, qeps = _row(incq, "NetIncomeCommonStockholders", "NetIncome"), _row(incq, "DilutedEPS", "BasicEPS")
     qs = sorted(set(qrev.dropna().index) | set(qeps.dropna().index))[-5:]
     quarter = {"periods": [plabel(x) for x in qs], "est": [False] * len(qs), "rows": {}}
+    balq = raw.get("bal_q")
+    qeq, qli = _row(balq, "StockholdersEquity", "CommonStockEquity"), _row(balq, "TotalLiabilitiesNetMinorityInterest")
+    qca, qcl, qinv = _row(balq, "CurrentAssets"), _row(balq, "CurrentLiabilities"), _row(balq, "Inventory")
+    qsh = _row(balq, "OrdinarySharesNumber", "ShareIssued")
     for x in qs:
         r_, o_ = g(qrev, x, M), g(qop, x, M)
+        e_, l_, ca_, cl_, sh_ = g(qeq, x), g(qli, x), g(qca, x), g(qcl, x), g(qsh, x)
         for k, v in {"매출액": r_, "영업이익": o_, "당기순이익": g(qni, x, M),
-                     "영업이익률": None if not r_ or o_ is None else o_ / r_ * 100, "EPS": g(qeps, x)}.items():
+                     "영업이익률": None if not r_ or o_ is None else o_ / r_ * 100,
+                     "EPS": g(qeps, x) if g(qeps, x) is not None else (g(qni, x) / sh_ if g(qni, x) is not None and sh_ else None),
+                     "부채비율": None if not e_ or e_ <= 0 or l_ is None else l_ / e_ * 100,
+                     "당좌비율": None if not cl_ or ca_ is None else (ca_ - (g(qinv, x) or 0.0)) / cl_ * 100,
+                     "BPS": None if not e_ or not sh_ else e_ / sh_}.items():
             quarter["rows"].setdefault(k, []).append(_r(v, 2))
     return {"annual": annual, "quarter": quarter, "extra": extra, "q_ends": list(qs)}
 
@@ -868,136 +882,342 @@ def _yoy(tbl, key, months):
     return None, None, None
 
 
-def _check(cat, key, v, period, status, basis, shown=None):
-    return {"cat": cat, "k": key, "v": _r(v, 2), "shown": shown, "period": period, "st": status, "basis": basis}
+def _vals(tbl, key):
+    return (tbl or {}).get("rows", {}).get(key) or [None] * len((tbl or {}).get("periods", []))
 
 
-def health(annual: dict, quarter: dict, market: str, financial: bool, extra: dict | None = None) -> dict:
-    extra = extra or {}
-    checks, flags, notes = [], [], []
+def _first_est(tbl, key):
+    """처음 나오는 추정(E) 열의 값: (값, 기간)."""
+    vals = _vals(tbl, key)
+    for i, e in enumerate(tbl.get("est", [])):
+        if e and i < len(vals) and vals[i] is not None:
+            return vals[i], tbl["periods"][i]
+    return None, None
 
-    def latest_q_or_a(key):
+
+def _fmt_pct(x, nd=0):
+    return "-" if x is None else f"{x:+,.{nd}f}%"
+
+
+def _growth_text(cur, old):
+    """증감 표현 (적자·흑자 전환 포함)."""
+    if cur is None or old is None:
+        return None
+    if old <= 0 < cur:
+        return "흑자 전환"
+    if cur <= 0 < old:
+        return "적자 전환"
+    if cur <= 0 and old <= 0:
+        return "적자 지속"
+    return _fmt_pct(pct(cur, old))
+
+
+def _price_on(df, period: str):
+    """결산월 말(또는 그 직전 거래일) 종가."""
+    if df is None or getattr(df, "empty", True):
+        return None
+    end = pd.Timestamp(f"{period[:4]}-{period[5:]}-01") + pd.offsets.MonthEnd(0)
+    s = df.loc[df.index <= end, "Close"]
+    if s.empty or (end - s.index[-1]).days > 10:
+        return None
+    return _f(s.iloc[-1])
+
+
+# ---------------------------------------------------------------- ① 망할 위험이 있나?
+def _risk(annual, quarter, market, financial, extra):
+    items, notes = [], []
+
+    def add(k, v, period, st, basis, shown=None):
+        items.append({"k": k, "v": _r(v, 2), "shown": shown, "period": period, "st": st, "basis": basis})
+
+    def q_or_a(key):
         v, p = _latest(quarter, key)
         return (v, p) if v is not None else _latest(annual, key)
 
-    # ---- 안정성
     if not financial:
-        v, p = latest_q_or_a("부채비율")
+        v, p = q_or_a("부채비율")
         if v is not None:
             if v < 0:
-                flags.append("자본잠식 (자본이 마이너스)")
-                checks.append(_check("안정성", "부채비율", v, p, "bad", "자본잠식"))
-            elif market == "US":           # 미국은 자사주 매입으로 자본이 작아 부채비율이 높게 나오는 경우가 많음
-                checks.append(_check("안정성", "부채비율", v, p, "good" if v <= 150 else "ok" if v <= 300 else "bad",
-                                     "150% 이하 양호 · 300% 초과 주의 (미국은 자사주 매입 영향으로 기준 완화)"))
+                add("부채비율", v, p, "risk", "자본이 마이너스(자본잠식)면 위험", shown="자본잠식")
             else:
-                checks.append(_check("안정성", "부채비율", v, p, "good" if v <= 100 else "ok" if v <= 200 else "bad",
-                                     "100% 이하 양호 · 200% 초과 주의"))
-                if v > 400:
-                    flags.append(f"부채비율 {v:,.0f}% (매우 높음)")
+                c, r = (300, 600) if market == "US" else (200, 400)
+                add("부채비율", v, p, "risk" if v > r else "caution" if v > c else "ok",
+                    f"{c}% 넘으면 주의, {r}% 넘으면 위험" + (" (미국은 자사주 매입 영향으로 기준 완화)" if market == "US" else ""))
         elif market == "US" and extra.get("equity") is not None and extra["equity"] < 0:
-            notes.append("자본이 마이너스예요. 대규모 자사주 매입 때문인 경우(예: 우량 소비재 기업)도 있어 부채비율 점검에서 제외했어요.")
-        v, p = latest_q_or_a("당좌비율")
+            notes.append("자본이 마이너스예요. 대규모 자사주 매입 때문인 경우가 많아 부채비율 점검에서 뺐어요.")
+        v, p = q_or_a("당좌비율")
         if v is not None:
-            checks.append(_check("안정성", "당좌비율", v, p, "good" if v >= 100 else "ok" if v >= 50 else "bad",
-                                 "100% 이상 양호 · 50% 미만 주의 (1년 안에 갚을 빚 대비 현금성 자산)"))
+            add("당좌비율", v, p, "caution" if v < 50 else "ok", "50% 밑이면 주의 (1년 안에 갚을 빚 대비 바로 쓸 수 있는 자산)")
         v, p = _latest(annual, "이자보상배율")
         if v is not None:
-            checks.append(_check("안정성", "이자보상배율", v, p, "good" if v >= 5 else "ok" if v >= 1.5 else "bad",
-                                 "5배 이상 양호 · 1.5배 미만 주의 (영업이익 ÷ 이자비용)"))
-            if v < 1:
-                flags.append(f"이자보상배율 {v:.1f}배 — 영업이익으로 이자를 다 못 냄")
+            add("이자보상배율", v, p, "risk" if v < 1 else "caution" if v < 1.5 else "ok",
+                "1.5배 밑이면 주의, 1배 밑이면 위험 (영업이익으로 이자를 낼 수 있는지)")
     else:
-        notes.append("금융업(은행·증권·보험 등)은 부채 구조가 달라 부채비율·당좌비율·이자보상배율 점검을 뺐어요.")
+        notes.append("금융업(은행·증권·보험 등)은 부채 구조가 달라 부채비율·당좌비율·이자보상배율은 보지 않아요.")
 
-    # ---- 수익성
-    if not financial:
-        r, rp = _ttm(quarter, "매출액")
-        o, _ = _ttm(quarter, "영업이익")
-        if r and o is not None:
-            v, p = o / r * 100, rp
-        else:
-            v, p = _latest(annual, "영업이익률")
-        if v is not None:
-            checks.append(_check("수익성", "영업이익률", v, p, "good" if v >= 10 else "ok" if v > 0 else "bad",
-                                 "10% 이상 양호 · 0% 이하(영업적자) 주의"))
-    v, p = _latest(annual, "ROE")
-    if v is not None:
-        checks.append(_check("수익성", "ROE", v, p, "good" if v >= 10 else "ok" if v > 0 else "bad",
-                             "10% 이상 양호 · 0% 이하 주의 (자기자본 대비 순이익)"))
+    if market == "US" and not financial:
+        icr = next((i["v"] for i in items if i["k"] == "이자보상배율"), None)
+        ocf0, _ = _latest(annual, "영업현금흐름")
+        for i in items:
+            if i["k"] == "부채비율" and i["st"] != "ok" and icr is not None and icr >= 10 and (ocf0 or 0) > 0:
+                i["st"] = "ok"
+                notes.append(f"부채비율은 높지만 이자보상배율이 {icr:.0f}배이고 영업현금흐름도 플러스라 위험 신호로 보지 않았어요. "
+                             "미국 대형주는 자사주 매입으로 자본이 줄어 부채비율이 높게 나오는 경우가 많아요.")
+
     v, p = _ttm(quarter, "당기순이익")
     if v is None:
         v, p = _latest(annual, "당기순이익")
     if v is not None:
-        checks.append(_check("수익성", "순이익", v, p, "good" if v > 0 else "bad", "흑자 양호 · 적자 주의",
-                             shown=fmt_value("당기순이익", v, market)))
+        add("순이익", v, p, "caution" if v < 0 else "ok", "적자면 주의", shown=fmt_value("당기순이익", v, market))
 
-    # ---- 성장성 (최근 분기 전년 동기 대비, 없으면 연간)
-    for key, good_th, bad_th in (("매출액", 5, -5), ("영업이익", 5, -10)):
-        cur, old, lab = _yoy(quarter, key, 12)
-        if cur is None:
-            cur, old, lab = _yoy(annual, key, 12)
-        if cur is None:
-            continue
-        name = "매출 성장률" if key == "매출액" else "영업이익 성장률"
-        if key == "영업이익" and old is not None and old <= 0 < cur:
-            checks.append(_check("성장성", name, None, lab, "good", "흑자 전환", shown="흑자 전환"))
-            continue
-        if key == "영업이익" and cur <= 0:
-            checks.append(_check("성장성", name, None, lab, "bad", "영업적자",
-                                 shown="적자 지속" if old is not None and old <= 0 else "적자 전환"))
-            continue
-        g = pct(cur, old)
-        if g is None:
-            continue
-        checks.append(_check("성장성", name, g, lab, "good" if g >= good_th else "ok" if g >= bad_th else "bad",
-                             f"전년 같은 기간 대비 +{good_th}% 이상 양호 · {bad_th}% 미만 주의"))
-
-    # ---- 현금흐름 (미국: 재무제표 제공)
-    ocf, p = _latest(annual, "영업현금흐름")
-    if ocf is not None and not financial:
-        checks.append(_check("현금흐름", "영업현금흐름", ocf, p, "good" if ocf > 0 else "bad",
-                             "플러스 양호 · 마이너스 주의 (본업으로 현금을 버는지)",
-                             shown=fmt_value("영업현금흐름", ocf, market)))
-        fcf, p2 = _latest(annual, "잉여현금흐름")
-        if fcf is not None:
-            checks.append(_check("현금흐름", "잉여현금흐름", fcf, p2, "good" if fcf > 0 else "ok",
-                                 "플러스 양호 (영업현금흐름 − 설비투자)", shown=fmt_value("잉여현금흐름", fcf, market)))
-        ni, _ = _latest(annual, "당기순이익")
-        if ni and ni > 0:
-            q = ocf / ni
-            checks.append(_check("현금흐름", "이익의 질", q * 100, p, "good" if q >= 1 else "ok" if q >= 0.7 else "bad",
-                                 "영업현금흐름 ÷ 순이익 100% 이상 양호 (이익이 실제 현금으로 들어오는지)"))
-        if ocf < 0 and ni is not None and ni < 0:
-            flags.append("순손실 + 영업현금흐름 마이너스")
-
-    # ---- 연속 영업적자
-    ops = [annual["rows"].get("영업이익", [None] * len(annual["periods"]))[i] for i in _actual_cols(annual)]
+    ops = [x for x in (_vals(annual, "영업이익")[i] for i in _actual_cols(annual)) if x is not None]
     streak = 0
-    for v in reversed([x for x in ops if x is not None]):
-        if v < 0:
+    for x in reversed(ops):
+        if x < 0:
             streak += 1
         else:
             break
-    if streak >= 2:
-        flags.append(f"{streak}년 연속 영업적자")
+    if streak:
+        add("영업적자", None, f"최근 {streak}년", "risk" if streak >= 2 else "caution",
+            "1년 영업적자면 주의, 2년 이상 연속이면 위험", shown=f"{streak}년 연속")
 
-    if not checks:
-        return {"score": None, "grade": "정보 부족", "cats": [], "checks": [], "flags": flags, "notes": notes}
-    pts = {"good": 2, "ok": 1, "bad": 0}
-    score = round(sum(pts[c["st"]] for c in checks) / (2 * len(checks)) * 100)
-    grade = "우수" if score >= 80 else "양호" if score >= 65 else "보통" if score >= 45 else "주의" if score >= 30 else "위험"
-    if flags and grade in ("우수", "양호", "보통"):
-        grade = "주의"
-        notes.append("위험 신호가 있어 등급을 '주의'로 낮췄어요.")
-    cats = []
-    for cat in ("안정성", "수익성", "성장성", "현금흐름"):
-        cs = [c for c in checks if c["cat"] == cat]
-        if cs:
-            cats.append({"name": cat, "score": round(sum(pts[c["st"]] for c in cs) / (2 * len(cs)) * 100)})
-    if len(checks) < 4:
-        notes.append("점검 항목이 적어 등급의 신뢰도가 낮아요.")
-    return {"score": score, "grade": grade, "cats": cats, "checks": checks, "flags": flags, "notes": notes}
+    ocf, p = _latest(annual, "영업현금흐름")
+    if ocf is not None and not financial:
+        ni, _ = _latest(annual, "당기순이익")
+        add("영업현금흐름", ocf, p, "risk" if ocf < 0 and ni is not None and ni < 0 else "caution" if ocf < 0 else "ok",
+            "마이너스면 주의, 순손실까지 겹치면 위험 (본업으로 현금을 버는지)", shown=fmt_value("영업현금흐름", ocf, market))
+
+    level = "risk" if any(i["st"] == "risk" for i in items) else "caution" if any(i["st"] == "caution" for i in items) \
+        else "pass" if items else "na"
+    label = {"pass": "위험 신호 없음", "caution": "주의 신호 있음", "risk": "위험 신호 있음", "na": "정보 부족"}[level]
+    show = [i for i in items if i["st"] != "ok"] or items[:2]
+    head = label + (" (" + ", ".join(f"{i['k']} {i['shown'] or fmt_value(i['k'], i['v'], market)}" for i in show) + ")" if show else "")
+    return {"level": level, "label": label, "head": head, "items": items, "notes": notes}
+
+
+# ---------------------------------------------------------------- ② 업황은 어디쯤인가? (이익률을 자기 과거와 비교)
+def _cycle(annual, quarter, market, financial):
+    if financial:
+        return {"level": "na", "label": "비교 안 함", "head": "금융업은 이익률 비교를 하지 않아요", "lines": [], "notes": []}
+    r, rp = _ttm(quarter, "매출액")
+    o, _ = _ttm(quarter, "영업이익")
+    if r and o is not None:
+        last_q = quarter["periods"][_actual_cols(quarter)[-1]]
+        cur, cur_lab, ref_year = o / r * 100, "최근 4분기", int(last_q[:4])
+    else:
+        cur, p = _latest(annual, "영업이익률")
+        if cur is None:
+            return {"level": "na", "label": "정보 부족", "head": "이익률 자료가 부족해요", "lines": [], "notes": []}
+        cur_lab, ref_year = f"{p} 연간", int(p[:4])
+    margins = _vals(annual, "영업이익률")
+    past = [(annual["periods"][i], margins[i]) for i in _actual_cols(annual)
+            if margins[i] is not None and int(annual["periods"][i][:4]) < ref_year][-4:]
+    if len(past) < 2:
+        return {"level": "na", "label": "비교 자료 부족", "head": f"{cur_lab} 영업이익률 {cur:.1f}% (과거 비교 자료 부족)",
+                "lines": [], "notes": []}
+    avg = float(np.mean([m for _, m in past]))
+    span = f"{past[0][0][:4]}~{past[-1][0][:4]}년"
+    lines = []
+    if avg > 0:
+        ratio = cur / avg
+        lines.append(f"{cur_lab} 영업이익률 {cur:.1f}% — {span} 평균 {avg:.1f}%의 {ratio:.1f}배")
+        if cur >= avg * 1.5 and cur - avg >= 3:
+            level, label = "boom", "호황 구간"
+        elif cur <= avg * 0.5:
+            level, label = "slump", "부진 구간"
+        else:
+            level, label = "normal", "평소 수준"
+    else:
+        lines.append(f"{cur_lab} 영업이익률 {cur:.1f}% — {span} 평균 {avg:.1f}% (과거엔 적자)")
+        level, label = ("turnaround", "흑자 전환 구간") if cur > 0 else ("slump", "적자 지속")
+    qm = [(quarter["periods"][i], _vals(quarter, "영업이익률")[i]) for i in _actual_cols(quarter)
+          if _vals(quarter, "영업이익률")[i] is not None]
+    if len(qm) >= 2:
+        (p0, m0), (p1, m1) = qm[-2], qm[-1]
+        way = "아직 오르는 중" if m1 > m0 + 0.5 else "꺾이는 중" if m1 < m0 - 0.5 else "제자리"
+        lines.append(f"최근 분기({p1}) 이익률 {m1:.1f}% — 직전 분기({p0}) {m0:.1f}%에서 {way}")
+    notes = []
+    if level == "boom":
+        notes.append("업황을 많이 타는 업종이라면, 이익률이 평소보다 크게 높을 때 주가도 고점 근처인 경우가 많아요. "
+                     "분기 이익률이 꺾이거나 컨센서스가 내려가기 시작하는지 지켜보세요.")
+    elif level == "slump":
+        notes.append("업황이 회복되면 이익이 빠르게 늘 수 있지만, 부진이 일시적인지 구조적인지 먼저 확인이 필요해요.")
+    head = f"{label} — " + lines[0]
+    return {"level": level, "label": label, "head": head, "lines": lines, "notes": notes,
+            "basis": "최근 이익률이 회사 자신의 과거 평균보다 1.5배 이상 높으면 호황, 절반 이하면 부진"}
+
+
+# ---------------------------------------------------------------- ③ 이익은 늘어나는 중인가?
+def _trend(annual, quarter, market, earn):
+    mt = "영업이익" if market == "KR" else "EPS"
+    lines, sig = [], []
+    cur, old, lab = _yoy(quarter, mt, 12)
+    if cur is not None:
+        lines.append(f"최근 분기 {mt} {fmt_value(mt, cur, market)} — 1년 전 같은 분기 대비 {_growth_text(cur, old)} ({lab})")
+    hist = (earn or {}).get("history") or []
+    hmap = {r["period"]: r["actual"].get(mt) for r in hist if r["actual"].get(mt) is not None}
+
+    def actual_at(period):
+        """그 분기 실적 (미국은 추정치와 같은 기준인 실적 기록의 EPS 우선)."""
+        if market == "US" and period in hmap:
+            return hmap[period]
+        if period in quarter.get("periods", []):
+            i = quarter["periods"].index(period)
+            if not quarter["est"][i]:
+                return _vals(quarter, mt)[i]
+        return hmap.get(period)
+
+    act = _latest(quarter, mt)
+    if market == "US" and hist and hist[0]["actual"].get(mt) is not None:
+        act = (hist[0]["actual"][mt], hist[0]["period"])
+    nq, nqp = _first_est(quarter, mt)
+    if nq is not None:
+        ago_p = shift_period(nqp, -12)
+        ago = actual_at(ago_p)
+        qoq = f" (직전 분기 {act[1]} 대비 {_growth_text(nq, act[0])})" if act[0] is not None else ""
+        if ago is not None:
+            g = pct(nq, ago)
+            lines.append(f"다음 분기({nqp}) 컨센서스 {fmt_value(mt, nq, market)} — 1년 전 같은 분기({ago_p}) "
+                         f"{fmt_value(mt, ago, market)} 대비 {_growth_text(nq, ago)}{qoq}")
+            if g is not None:
+                sig.append(1 if g > 3 else -1 if g < -3 else 0)
+        elif act[0] is not None:
+            lines.append(f"다음 분기({nqp}) 컨센서스 {fmt_value(mt, nq, market)} — 직전 분기({act[1]}) 대비 "
+                         f"{_growth_text(nq, act[0])} (계절 영향이 있을 수 있어 참고만)")
+    if not sig and nq is None:                                       # 기준 지표 추정이 없으면 매출로 보조
+        rq, rqp = _first_est(quarter, "매출액")
+        ra = _latest(quarter, "매출액")
+        if rq is not None and ra[0] is not None:
+            g = pct(rq, ra[0])
+            lines.append(f"다음 분기({rqp}) 매출 컨센서스 {fmt_value('매출액', rq, market)} — 직전 분기({ra[1]}) 대비 {_growth_text(rq, ra[0])}")
+            if g is not None:
+                sig.append(1 if g > 3 else -1 if g < -3 else 0)
+    ya, yap = _first_est(annual, mt)
+    la = _latest(annual, mt)
+    if ya is not None and la[0] is not None:
+        g = pct(ya, la[0])
+        lines.append(f"{yap[:4]}년 연간 추정 {fmt_value(mt, ya, market)} — {la[1][:4]}년 실적 대비 {_growth_text(ya, la[0])}")
+        if g is not None:
+            sig.append(1 if g > 3 else -1 if g < -3 else 0)
+    n = (earn or {}).get("next") or {}
+    rev = None
+    if n.get("chg_pct") is not None and n.get("since"):
+        rev = n["chg_pct"]
+        lines.append(f"다음 분기 컨센서스 변화: {n['since']} 기록 시작 후 {_fmt_pct(rev, 1)}")
+    elif n.get("trend") and n["trend"].get("30일") is not None:
+        rev = n["trend"]["30일"]
+        extra = f", 90일 전 대비 {_fmt_pct(n['trend']['90일'], 1)}" if n["trend"].get("90일") is not None else ""
+        lines.append(f"다음 분기 EPS 컨센서스 변화: 30일 전 대비 {_fmt_pct(rev, 1)}{extra}")
+    if rev is not None:
+        sig.append(1 if rev > 2 else -1 if rev < -2 else 0)
+    if not sig:
+        if cur is None:
+            return {"level": "na", "label": "정보 부족", "head": "추정치와 비교할 실적이 없어요", "lines": lines, "notes": []}
+        up = cur > (old or 0)
+        level, label = ("up", "최근 실적 증가") if up else ("down", "최근 실적 감소")
+        notes = ["증권사 추정치가 없어 최근 실적만으로 판단했어요."]
+    else:
+        sc = sum(sig)
+        level, label = ("up", "이익 증가 예상") if sc >= 1 and (rev is None or rev >= -2) else \
+            ("down", "이익 감소 예상") if sc <= -1 else ("flat", "비슷한 수준 예상")
+        notes = []
+        if rev is not None and rev < -2 and level != "down":
+            notes.append("컨센서스가 내려가는 중이에요. 추정치가 낮아지면 실적 발표 때 기대에 못 미칠 수 있어요.")
+    key = next((l for l in lines if l.startswith("다음 분기(")), None) or next((l for l in lines if "연간 추정" in l), None) \
+        or (lines[0] if lines else "")
+    head = f"{label} — {key}"
+    return {"level": level, "label": label, "head": head, "lines": lines, "notes": notes,
+            "basis": "다음 분기 추정치는 1년 전 같은 분기와, 올해 추정치는 작년 실적과 비교(±3% 넘으면 증가·감소), "
+                     "컨센서스가 2% 넘게 오르거나 내리는지도 함께 봐요"}
+
+
+# ---------------------------------------------------------------- ④ 지금 가격은 비싼가?
+def _value(annual, quarter, market, df, cycle):
+    if df is None or getattr(df, "empty", True):
+        return {"level": "na", "label": "주가 없음", "head": "주가를 못 가져와 계산하지 않았어요", "lines": [], "notes": []}
+    price, asof = _f(df["Close"].iloc[-1]), df.index[-1].strftime("%Y-%m-%d")
+    eps_ttm, _ = _ttm(quarter, "EPS")
+    eps_lab = "최근 4분기 이익 기준"
+    if eps_ttm is None:
+        eps_ttm, ep = _latest(annual, "EPS")
+        eps_lab = f"{ep} 연간 이익 기준" if ep else ""
+    bps, _ = _latest(quarter, "BPS")
+    if bps is None:
+        bps, _ = _latest(annual, "BPS")
+    per_now = price / eps_ttm if price and eps_ttm and eps_ttm > 0 else None
+    pbr_now = price / bps if price and bps and bps > 0 else None
+
+    hist = []
+    pers, pbrs, epss, bpss = (_vals(annual, k) for k in ("PER", "PBR", "EPS", "BPS"))
+    for i in _actual_cols(annual):
+        pr = _price_on(df, annual["periods"][i])
+        per = pers[i] if pers[i] else (pr / epss[i] if pr and epss[i] and epss[i] > 0 else None)
+        pbr = pbrs[i] if pbrs[i] else (pr / bpss[i] if pr and bpss[i] and bpss[i] > 0 else None)
+        hist.append((annual["periods"][i], per if per and 0 < per < 200 else None, pbr if pbr and pbr > 0 else None))
+    hp = [(p, x) for p, x, _ in hist if x][-5:]
+    hb = [(p, x) for p, _, x in hist if x][-5:]
+    lines, marks = [], []
+
+    def judge(now, past):
+        avg = float(np.mean([x for _, x in past]))
+        r = now / avg
+        return avg, r, ("낮음" if r < 0.8 else "높음" if r > 1.25 else "비슷"), (-1 if r < 0.8 else 1 if r > 1.25 else 0)
+
+    if per_now is not None and len(hp) >= 2:
+        avg, r, word, m = judge(per_now, hp)
+        lines.append(f"PER {per_now:.1f}배 ({eps_lab}) — {hp[0][0][:4]}~{hp[-1][0][:4]}년 연말 평균 {avg:.1f}배보다 {word}")
+        marks.append(("PER", m))
+    elif per_now is None and eps_ttm is not None and eps_ttm <= 0:
+        lines.append("최근 이익이 적자라 PER은 계산할 수 없어요")
+    elif per_now is not None:
+        lines.append(f"PER {per_now:.1f}배 ({eps_lab}) — 비교할 과거 값이 부족해요")
+    if pbr_now is not None and len(hb) >= 2:
+        avg, r, word, m = judge(pbr_now, hb)
+        lines.append(f"PBR {pbr_now:.2f}배 — {hb[0][0][:4]}~{hb[-1][0][:4]}년 연말 평균 {avg:.2f}배보다 {word}")
+        marks.append(("PBR", m))
+    elif pbr_now is not None:
+        lines.append(f"PBR {pbr_now:.2f}배 — 비교할 과거 값이 부족해요")
+    fe, fp = _first_est(annual, "EPS")
+    if fe and fe > 0 and price:
+        lines.append(f"{fp[:4]}년 추정 이익 기준 PER {price / fe:.1f}배")
+    if not marks:
+        return {"level": "na", "label": "비교 자료 부족", "head": lines[0] if lines else "가격 비교 자료가 부족해요",
+                "lines": lines, "notes": [], "asof": asof}
+    ms = dict(marks)
+    if -1 in ms.values() and 1 in ms.values():
+        level = "mixed"
+        label = "이익 대비 싸고 자산 대비 비쌈" if ms.get("PER") == -1 else "이익 대비 비싸고 자산 대비 쌈"
+    elif sum(ms.values()) < 0:
+        level, label = "cheap", "과거보다 싼 편"
+    elif sum(ms.values()) > 0:
+        level, label = "rich", "과거보다 비싼 편"
+    else:
+        level, label = "fair", "과거 평균 수준"
+    notes = []
+    if ms.get("PER") == -1 and (cycle or {}).get("level") == "boom":
+        notes.append("이익이 평소보다 크게 늘어난 상태라 PER이 낮게 보여요. 이익이 평소 수준으로 돌아가면 PER도 높아져요 "
+                     "(업황을 타는 종목에서 흔히 말하는 '낮은 PER 착시').")
+    if level == "mixed" and ms.get("PER") == -1:
+        notes.append("이익이 급증할 때 흔한 조합이에요. 결국 지금 이익이 유지되느냐가 핵심이에요.")
+    head = f"{label} — " + " · ".join(x.split(" — ")[0] for x in lines[:2])
+    return {"level": level, "label": label, "head": head, "lines": lines, "notes": notes, "asof": asof, "price": price,
+            "basis": "지금 값이 회사 자신의 과거 연말 평균보다 20% 이상 낮으면 '낮음', 25% 이상 높으면 '높음'"}
+
+
+def review(annual, quarter, market, financial, extra, df, earn) -> dict:
+    """재무를 네 가지 질문으로 해석: 점수 대신 숫자·기준이 담긴 문장. 비교 대상은 회사 자신의 과거."""
+    rk = _risk(annual, quarter, market, financial, extra or {})
+    cy = _cycle(annual, quarter, market, financial)
+    tr = _trend(annual, quarter, market, earn)
+    va = _value(annual, quarter, market, df, cy)
+    parts = [f"재무 {rk['label']}"]
+    if cy["level"] != "na":
+        parts.append(f"업황 {cy['label']}")
+    if tr["level"] != "na":
+        parts.append(tr["label"])
+    if va["level"] != "na":
+        parts.append(f"가격 {va['label']}")
+    return {"risk": rk, "cycle": cy, "trend": tr, "value": va, "summary": " · ".join(parts)}
 
 
 # ================================================================ 실행
@@ -1038,7 +1258,8 @@ def analyze(market: str, code: str, name: str, df, cfg: dict, prev: dict | None,
             financial = bool(raw.get("sector") and any(w in raw["sector"] for w in KR_FIN_WORDS)) or by_name
             obs = kr_observations(raw)
             extra, sector = {}, raw.get("sector")
-            source = {"네이버 금융": "네이버 금융 (FnGuide 컨센서스)", "FnGuide": "FnGuide"}.get(raw["source"], raw["source"])
+            source = {"네이버 금융": "네이버 금융 (FnGuide 컨센서스)", "네이버 모바일": "네이버 증권 (FnGuide 컨센서스)",
+                      "FnGuide": "FnGuide"}.get(raw["source"], raw["source"])
         except KRDataError as e:
             # 국내 출처가 모두 막히면 야후 파이낸스로 재무 건전성만 (컨센서스가 없어 실적 판정은 이번엔 건너뜀)
             yraw = None
@@ -1080,7 +1301,7 @@ def analyze(market: str, code: str, name: str, df, cfg: dict, prev: dict | None,
             "analyzed_at": datetime.now(KST).isoformat(timespec="minutes"),
             "source": source, "source_errors": tried, "sector": sector, "financial": financial, "units": units,
             "annual": annual, "quarter": quarter,
-            "health": health(annual, quarter, market, financial, extra), "earn": earn}
+            "review": review(annual, quarter, market, financial, extra, df, earn), "earn": earn}
 
 
 def earn_text(rep: dict, market: str) -> str:
@@ -1104,12 +1325,12 @@ def brief(fin: dict, today: date | None = None) -> dict:
     today = today or today_kst()
     if fin.get("error"):
         return {"error": fin["error"]}
-    if not fin.get("health"):
+    rv = fin.get("review")
+    if not rv:
         return {"snapshot_only": True}
-    m, h, e = fin["market"], fin.get("health") or {}, fin.get("earn") or {}
-    out = {"grade": h.get("grade"), "score": h.get("score"), "flags": h.get("flags", []),
-           "weak": [f"{c['k']} {c['shown'] or fmt_value(c['k'], c['v'], m)}" for c in h.get("checks", [])
-                    if c["st"] == "bad"][:3]}
+    m, e = fin["market"], fin.get("earn") or {}
+    out = {"summary": rv["summary"], "risk": rv["risk"]["level"],
+           "lines": {k: rv[k]["head"] for k in ("risk", "cycle", "trend", "value")}}
     hist = e.get("history") or []
     if hist:
         r = hist[0]
@@ -1186,7 +1407,10 @@ def demo(market: str, code: str, name: str, df, cfg: dict, seed: int) -> dict:
                        "당기순이익": [round(x * 0.75, 1) for x in aop],
                        "영업이익률": [6.0, 7.0, 9.0, 10.0], "순이익률": [4.5, 5.3, 6.8, 7.5],
                        "ROE": [8.1, 9.4, 11.2, 12.0], "부채비율": [72.0, 66.0, 61.0, None],
-                       "당좌비율": [128.0, 135.0, 141.0, None], "EPS": [round(x * 0.75 * (0.002 if market == "US" else 1.2), 2) for x in aop]}}
+                       "당좌비율": [128.0, 135.0, 141.0, None], "EPS": [round(x * 0.75 * (0.002 if market == "US" else 1.2), 2) for x in aop],
+                       "PER": [14.0, 16.5, 12.0, None], "PBR": [1.2, 1.4, 1.1, None],
+                       "BPS": [40.0, 44.0, 48.0, None] if market == "US" else [45000.0, 48000.0, 52000.0, None]}}
+    quarter["rows"]["BPS"] = [None] * 4 + [50.0 if market == "US" else 55000.0, None]
     if market == "US":
         annual["rows"].update({"이자보상배율": [18.0, 21.5, 25.3, None], "영업현금흐름": [round(x * 1.2, 1) for x in aop],
                                "잉여현금흐름": [round(x * 0.7, 1) for x in aop]})
@@ -1216,5 +1440,5 @@ def demo(market: str, code: str, name: str, df, cfg: dict, seed: int) -> dict:
            "analyzed_at": datetime.now(KST).isoformat(timespec="minutes"), "source": "데모 데이터", "sector": None, "financial": False,
            "units": {"amt": "억원", "eps": "원"} if market == "KR" else {"amt": "백만달러", "eps": "달러"},
            "annual": annual, "quarter": quarter, "earn": earn}
-    fin["health"] = health(annual, quarter, market, False, {})
+    fin["review"] = review(annual, quarter, market, False, {}, df, earn)
     return fin
