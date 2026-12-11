@@ -56,6 +56,10 @@
   .tab.temp { border-color:#93c5fd; }
 
   .title { display:flex; align-items:center; gap:10px; padding:6px 16px 0; flex-wrap:wrap; }
+  .views { display:flex; gap:4px; margin:8px 16px 4px; border-bottom:1px solid var(--line); }
+  .vbtn { border:0; background:none; padding:8px 14px; font-size:15px; cursor:pointer; color:var(--muted);
+          border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .vbtn.active { color:var(--fg); border-bottom-color:var(--fg); font-weight:600; }
   .title h2 { font-size:18px; margin:0; }
   .wbtn { border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer; }
   .wbtn.on { background:#fffbeb; border-color:#fcd34d; }
@@ -173,13 +177,21 @@
 </div>
 <div class="tabs" id="tabs"></div>
 <div class="title" id="title"></div>
-<div class="panel" id="panel"></div>
-<div class="signals" id="signals"></div>
-<div class="legend" id="legend"></div>
-<div class="hint" id="hint"></div>
-<div id="main"></div>
-<div id="rsi"></div>
-<div class="fund" id="fund"></div>
+<div class="views" id="views">
+  <button class="vbtn" data-v="chart">📈 차트 · 매매 구간</button>
+  <button class="vbtn" data-v="fund">🏦 재무 · 실적</button>
+</div>
+<div id="viewChart">
+  <div class="panel" id="panel"></div>
+  <div class="signals" id="signals"></div>
+  <div class="legend" id="legend"></div>
+  <div class="hint" id="hint"></div>
+  <div id="main"></div>
+  <div id="rsi"></div>
+</div>
+<div id="viewFund" style="display:none">
+  <div class="fund" id="fund"></div>
+</div>
 <footer>
   ★ = 관심종목 (텔레그램·Claude 브리핑 대상). 검색은 국내 상장 전체와 미국 S&amp;P500·나스닥100 종목이에요.
   초록 띠 = 매수 검토 구간, 빨간 띠 = 매도 검토 구간, 진한 선 = 손절 기준 (모두 오늘 기준).
@@ -202,6 +214,18 @@ const safeName = c => String(c).replace(/[^0-9A-Za-z._-]/g, "_");
 const isKrCode = c => /^\d{4}[0-9A-Z]{2}$/.test(c);
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
                 set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+
+// 종목 화면 안의 두 화면: 차트·매매 구간 / 재무·실적 (마지막으로 본 화면을 기억)
+function setView(v) {
+  if (v !== "chart" && v !== "fund") v = "chart";
+  store.set("view", v);
+  document.getElementById("viewChart").style.display = v === "chart" ? "" : "none";
+  document.getElementById("viewFund").style.display = v === "fund" ? "" : "none";
+  document.querySelectorAll(".vbtn").forEach(b => b.classList.toggle("active", b.dataset.v === v));
+  if (v === "fund") document.getElementById("views").scrollIntoView({ block:"nearest" });
+}
+document.querySelectorAll(".vbtn").forEach(b => b.onclick = () => setView(b.dataset.v));
+setView(store.get("view") || "chart");
 
 // 저장소 이름: syjoon0214.github.io/stock-briefing → syjoon0214/stock-briefing
 const REPO = location.hostname.endsWith("github.io")
@@ -611,7 +635,7 @@ function renderFundCards(f) {   // 위쪽 요약 카드 (누르면 아래 자세
   else if (f.earn?.next) html += card("link", `다음 실적 (${f.earn.next.period})`, f.earn.next.date || "발표일 미정",
     `컨센서스 ${f.earn.metric} ${fv(f.earn.metric, f.earn.next.cons?.[f.earn.metric], f.market)}`);
   $("panel").insertAdjacentHTML("beforeend", html);
-  $("panel").querySelectorAll(".card.link").forEach(el => el.onclick = () => $("fund").scrollIntoView({ behavior:"smooth" }));
+  $("panel").querySelectorAll(".card.link").forEach(el => el.onclick = () => setView("fund"));
 }
 
 function finTable(t, m, keys) {
