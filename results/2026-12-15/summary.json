@@ -1,0 +1,636 @@
+{
+ "run_date": "2026-12-15",
+ "generated_at": "2026-12-15T12:07:28+09:00",
+ "demo": false,
+ "note": "매수/매도 구간은 규칙 기반 참고 수치이며 투자 권유가 아님",
+ "stocks": [
+  {
+   "market": "KR",
+   "code": "005930",
+   "name": "005930",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-15",
+    "close": 171700.0,
+    "change_pct": -2.0,
+    "rsi": 37.8,
+    "bb_pctb": 0.14,
+    "atr": 10863.57,
+    "trend": "하락 추세",
+    "signals": [],
+    "buy_zone": {
+     "low": 166000.0,
+     "high": 166638.97,
+     "basis": [
+      "볼린저 하단",
+      "최근 20일 저점"
+     ]
+    },
+    "sell_zone": {
+     "low": 179203.22,
+     "high": 190066.78,
+     "basis": [
+      "볼린저 중심선",
+      "20일선"
+     ]
+    },
+    "stop": 155136.43
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": 208.81,
+    "open_trade": null,
+    "trades": 53,
+    "win_rate": 71.7,
+    "avg_return": 1.74,
+    "total_return": 118.2,
+    "worst": -18.05,
+    "best": 14.25,
+    "avg_days": 5.5,
+    "reasons": {
+     "익절": 37,
+     "손절": 12,
+     "기간 만료": 4
+    },
+    "recent": [
+     {
+      "entry_date": "2026-10-13",
+      "exit_date": "2026-10-13",
+      "entry": 241500.0,
+      "exit": 234370.49,
+      "return_pct": -2.95,
+      "days": 0,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-15",
+      "exit_date": "2026-10-15",
+      "entry": 216500.0,
+      "exit": 209701.82,
+      "return_pct": -3.14,
+      "days": 0,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-19",
+      "exit_date": "2026-11-06",
+      "entry": 207000.0,
+      "exit": 180000.0,
+      "return_pct": -13.04,
+      "days": 14,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-23",
+      "exit_date": "2026-12-02",
+      "entry": 177600.0,
+      "exit": 201736.18,
+      "return_pct": 13.59,
+      "days": 7,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-12-03",
+      "exit_date": "2026-12-15",
+      "entry": 195500.0,
+      "exit": 172127.71,
+      "return_pct": -11.96,
+      "days": 8,
+      "reason": "손절"
+     }
+    ]
+   },
+   "fund": {
+    "summary": "재무 위험 신호 없음 · 업황 호황 구간 · 이익 증가 예상 · 가격 이익 대비 싸고 자산 대비 비쌈",
+    "risk": "pass",
+    "lines": {
+     "risk": "위험 신호 없음 (부채비율 28.9%, 당좌비율 256.0%)",
+     "cycle": "호황 구간 — 최근 4분기 영업이익률 46.1% — 2023~2025년 평균 8.8%의 5.2배",
+     "trend": "이익 증가 예상 — 다음 분기(2026.12) 컨센서스 129.0조 — 1년 전 같은 분기(2025.12) 20.1조 대비 +543% (직전 분기 2026.09 대비 +20%)",
+     "value": "이익 대비 싸고 자산 대비 비쌈 — PER 5.6배 (최근 4분기 이익 기준) · PBR 1.93배"
+    },
+    "next": {
+     "period": "2026.12",
+     "date": null,
+     "text": "컨센서스 영업이익 129.0조 (2026-12-11 기록 시작 후 -0.1%)"
+    },
+    "analyzed_at": "2026-12-11T22:35+09:00"
+   }
+  },
+  {
+   "market": "KR",
+   "code": "000660",
+   "name": "000660",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-15",
+    "close": 1137000.0,
+    "change_pct": -4.21,
+    "rsi": 42.7,
+    "bb_pctb": 0.35,
+    "atr": 89972.19,
+    "trend": "하락 추세",
+    "signals": [],
+    "buy_zone": {
+     "low": 1003000.0,
+     "high": 1021161.61,
+     "basis": [
+      "볼린저 하단",
+      "최근 20일 저점"
+     ]
+    },
+    "sell_zone": {
+     "low": 1141963.9,
+     "high": 1231936.1,
+     "basis": [
+      "볼린저 중심선",
+      "20일선"
+     ]
+    },
+    "stop": 913027.81
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": 534.13,
+    "open_trade": {
+     "entry_date": "2026-12-07",
+     "entry": 1230535.99,
+     "target": 1352120.1,
+     "stop": 1017192.04,
+     "return_now_pct": -7.6
+    },
+    "trades": 45,
+    "win_rate": 66.7,
+    "avg_return": 2.17,
+    "total_return": 99.39,
+    "worst": -23.77,
+    "best": 29.69,
+    "avg_days": 6.3,
+    "reasons": {
+     "익절": 29,
+     "손절": 13,
+     "기간 만료": 3
+    },
+    "recent": [
+     {
+      "entry_date": "2026-09-28",
+      "exit_date": "2026-10-08",
+      "entry": 1789900.0,
+      "exit": 1682410.17,
+      "return_pct": -6.01,
+      "days": 7,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-12",
+      "exit_date": "2026-10-13",
+      "entry": 1640000.0,
+      "exit": 1538000.0,
+      "return_pct": -6.22,
+      "days": 1,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-15",
+      "exit_date": "2026-11-06",
+      "entry": 1284700.61,
+      "exit": 1089000.0,
+      "return_pct": -15.23,
+      "days": 16,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-09",
+      "exit_date": "2026-11-12",
+      "entry": 1130000.0,
+      "exit": 1295539.84,
+      "return_pct": 14.65,
+      "days": 3,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-11-23",
+      "exit_date": "2026-11-30",
+      "entry": 1079000.0,
+      "exit": 1226858.75,
+      "return_pct": 13.7,
+      "days": 5,
+      "reason": "익절"
+     }
+    ]
+   }
+  },
+  {
+   "market": "US",
+   "code": "AAPL",
+   "name": "AAPL",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-14",
+    "close": 332.67,
+    "change_pct": -1.77,
+    "rsi": 36.3,
+    "bb_pctb": -0.17,
+    "atr": 7.48,
+    "trend": "상승 추세",
+    "signals": [
+     "볼린저 하단 이탈"
+    ],
+    "buy_zone": {
+     "low": 326.66,
+     "high": 334.14,
+     "basis": [
+      "120일선"
+     ]
+    },
+    "sell_zone": {
+     "low": 338.15,
+     "high": 344.25,
+     "basis": [
+      "최근 20일 저점",
+      "60일선"
+     ]
+    },
+    "stop": 319.18
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": 32.52,
+    "open_trade": {
+     "entry_date": "2026-12-14",
+     "entry": 333.75,
+     "target": 340.56,
+     "stop": 319.05,
+     "return_now_pct": -0.32
+    },
+    "trades": 74,
+    "win_rate": 67.6,
+    "avg_return": 0.17,
+    "total_return": 8.76,
+    "worst": -10.24,
+    "best": 5.38,
+    "avg_days": 3.4,
+    "reasons": {
+     "익절": 52,
+     "손절": 20,
+     "기간 만료": 2
+    },
+    "recent": [
+     {
+      "entry_date": "2026-10-27",
+      "exit_date": "2026-10-29",
+      "entry": 342.4,
+      "exit": 350.04,
+      "return_pct": 2.23,
+      "days": 2,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-10-30",
+      "exit_date": "2026-11-03",
+      "entry": 344.67,
+      "exit": 325.58,
+      "return_pct": -5.54,
+      "days": 2,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-05",
+      "exit_date": "2026-11-09",
+      "entry": 347.17,
+      "exit": 351.41,
+      "return_pct": 1.22,
+      "days": 2,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-11-10",
+      "exit_date": "2026-11-11",
+      "entry": 348.3,
+      "exit": 352.31,
+      "return_pct": 1.15,
+      "days": 1,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-11-12",
+      "exit_date": "2026-12-11",
+      "entry": 355.38,
+      "exit": 338.65,
+      "return_pct": -4.71,
+      "days": 20,
+      "reason": "기간 만료"
+     }
+    ]
+   }
+  },
+  {
+   "market": "US",
+   "code": "NVDA",
+   "name": "NVDA",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-14",
+    "close": 123.62,
+    "change_pct": -3.07,
+    "rsi": 31.1,
+    "bb_pctb": 0.1,
+    "atr": 9.81,
+    "trend": "하락 추세",
+    "signals": [],
+    "buy_zone": {
+     "low": 113.54,
+     "high": 123.35,
+     "basis": [
+      "볼린저 하단"
+     ]
+    },
+    "sell_zone": {
+     "low": 123.88,
+     "high": 143.74,
+     "basis": [
+      "최근 20일 저점",
+      "볼린저 중심선"
+     ]
+    },
+    "stop": 103.73
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": -6.35,
+    "open_trade": {
+     "entry_date": "2026-12-07",
+     "entry": 129.68,
+     "target": 151.3,
+     "stop": 112.94,
+     "return_now_pct": -4.67
+    },
+    "trades": 75,
+    "win_rate": 54.7,
+    "avg_return": -0.45,
+    "total_return": -37.76,
+    "worst": -13.49,
+    "best": 11.87,
+    "avg_days": 3.7,
+    "reasons": {
+     "익절": 41,
+     "손절": 33,
+     "기간 만료": 1
+    },
+    "recent": [
+     {
+      "entry_date": "2026-11-02",
+      "exit_date": "2026-11-05",
+      "entry": 205.45,
+      "exit": 193.01,
+      "return_pct": -6.06,
+      "days": 3,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-09",
+      "exit_date": "2026-11-10",
+      "entry": 173.07,
+      "exit": 169.81,
+      "return_pct": -1.88,
+      "days": 1,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-12",
+      "exit_date": "2026-11-12",
+      "entry": 151.01,
+      "exit": 151.01,
+      "return_pct": 0.0,
+      "days": 0,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-13",
+      "exit_date": "2026-11-16",
+      "entry": 165.89,
+      "exit": 155.82,
+      "return_pct": -6.07,
+      "days": 1,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-17",
+      "exit_date": "2026-11-20",
+      "entry": 153.71,
+      "exit": 138.95,
+      "return_pct": -9.6,
+      "days": 3,
+      "reason": "손절"
+     }
+    ]
+   }
+  },
+  {
+   "market": "US",
+   "code": "GOOGL",
+   "name": "GOOGL",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-14",
+    "close": 266.59,
+    "change_pct": -0.84,
+    "rsi": 36.0,
+    "bb_pctb": 0.11,
+    "atr": 10.23,
+    "trend": "하락 추세",
+    "signals": [],
+    "buy_zone": {
+     "low": 262.07,
+     "high": 262.35,
+     "basis": [
+      "볼린저 하단",
+      "최근 20일 저점"
+     ]
+    },
+    "sell_zone": {
+     "low": 275.87,
+     "high": 286.1,
+     "basis": [
+      "볼린저 중심선",
+      "20일선"
+     ]
+    },
+    "stop": 251.84
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": 35.56,
+    "open_trade": null,
+    "trades": 63,
+    "win_rate": 57.1,
+    "avg_return": 0.25,
+    "total_return": 10.31,
+    "worst": -8.17,
+    "best": 7.59,
+    "avg_days": 4.3,
+    "reasons": {
+     "익절": 36,
+     "손절": 22,
+     "기간 만료": 5
+    },
+    "recent": [
+     {
+      "entry_date": "2026-10-06",
+      "exit_date": "2026-10-08",
+      "entry": 345.13,
+      "exit": 354.74,
+      "return_pct": 2.78,
+      "days": 2,
+      "reason": "익절"
+     },
+     {
+      "entry_date": "2026-10-14",
+      "exit_date": "2026-10-21",
+      "entry": 350.59,
+      "exit": 334.33,
+      "return_pct": -4.64,
+      "days": 5,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-29",
+      "exit_date": "2026-10-29",
+      "entry": 286.88,
+      "exit": 286.88,
+      "return_pct": 0.0,
+      "days": 0,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-03",
+      "exit_date": "2026-12-02",
+      "entry": 280.23,
+      "exit": 291.63,
+      "return_pct": 4.07,
+      "days": 20,
+      "reason": "기간 만료"
+     },
+     {
+      "entry_date": "2026-12-03",
+      "exit_date": "2026-12-11",
+      "entry": 289.91,
+      "exit": 266.22,
+      "return_pct": -8.17,
+      "days": 6,
+      "reason": "손절"
+     }
+    ]
+   }
+  },
+  {
+   "market": "US",
+   "code": "SNDK",
+   "name": "SNDK",
+   "exch": "",
+   "levels": {
+    "date": "2026-12-14",
+    "close": 86.2,
+    "change_pct": 0.71,
+    "rsi": 39.4,
+    "bb_pctb": 0.37,
+    "atr": 10.8,
+    "trend": "하락 추세",
+    "signals": [],
+    "buy_zone": {
+     "low": 67.02,
+     "high": 74.72,
+     "basis": [
+      "볼린저 하단",
+      "최근 20일 저점"
+     ]
+    },
+    "sell_zone": {
+     "low": 84.83,
+     "high": 95.63,
+     "basis": [
+      "볼린저 중심선",
+      "20일선"
+     ]
+    },
+    "stop": 56.22
+   },
+   "backtest": {
+    "method": "구간 전략",
+    "years": 2,
+    "buy_hold_pct": 1122.26,
+    "open_trade": {
+     "entry_date": "2026-11-24",
+     "entry": 78.25,
+     "target": 112.72,
+     "stop": 53.22,
+     "return_now_pct": 10.16
+    },
+    "trades": 41,
+    "win_rate": 63.4,
+    "avg_return": 2.83,
+    "total_return": 105.33,
+    "worst": -25.12,
+    "best": 27.81,
+    "avg_days": 5.9,
+    "reasons": {
+     "익절": 26,
+     "손절": 11,
+     "기간 만료": 4
+    },
+    "recent": [
+     {
+      "entry_date": "2026-09-23",
+      "exit_date": "2026-10-12",
+      "entry": 229.31,
+      "exit": 187.72,
+      "return_pct": -18.14,
+      "days": 13,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-13",
+      "exit_date": "2026-10-15",
+      "entry": 175.78,
+      "exit": 164.21,
+      "return_pct": -6.58,
+      "days": 2,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-10-22",
+      "exit_date": "2026-10-30",
+      "entry": 159.5,
+      "exit": 145.37,
+      "return_pct": -8.86,
+      "days": 6,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-02",
+      "exit_date": "2026-11-05",
+      "entry": 144.66,
+      "exit": 119.62,
+      "return_pct": -17.31,
+      "days": 3,
+      "reason": "손절"
+     },
+     {
+      "entry_date": "2026-11-09",
+      "exit_date": "2026-11-20",
+      "entry": 107.06,
+      "exit": 80.16,
+      "return_pct": -25.12,
+      "days": 9,
+      "reason": "손절"
+     }
+    ]
+   }
+  }
+ ]
+}
