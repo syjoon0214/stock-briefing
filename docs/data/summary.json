@@ -1,6 +1,6 @@
 {
- "run_date": "2026-12-16",
- "generated_at": "2026-12-16T11:46:04+09:00",
+ "run_date": "2026-12-17",
+ "generated_at": "2026-12-17T02:45:28+09:00",
  "demo": false,
  "note": "매수/매도 구간은 규칙 기반 참고 수치이며 투자 권유가 아님",
  "stocks": [
@@ -11,15 +11,15 @@
    "exch": "",
    "levels": {
     "date": "2026-12-16",
-    "close": 171900.0,
-    "change_pct": -0.06,
-    "rsi": 37.9,
-    "bb_pctb": 0.18,
-    "atr": 10599.84,
+    "close": 174800.0,
+    "change_pct": 1.63,
+    "rsi": 40.0,
+    "bb_pctb": 0.25,
+    "atr": 10806.99,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 165502.4,
+     "low": 165978.85,
      "high": 166000.0,
      "basis": [
       "최근 20일 저점",
@@ -27,19 +27,19 @@
      ]
     },
     "sell_zone": {
-     "low": 178125.08,
-     "high": 188724.92,
+     "low": 178166.51,
+     "high": 188973.49,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 154902.56
+    "stop": 155171.86
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 209.17,
+    "buy_hold_pct": 214.39,
     "open_trade": null,
     "trades": 53,
     "win_rate": 71.7,
@@ -107,15 +107,15 @@
     "lines": {
      "risk": "위험 신호 없음 (부채비율 28.9%, 당좌비율 256.0%)",
      "cycle": "호황 구간 — 최근 4분기 영업이익률 46.1% — 2023~2025년 평균 8.8%의 5.2배",
-     "trend": "이익 증가 예상 — 다음 분기(2026.12) 컨센서스 129.0조 — 1년 전 같은 분기(2025.12) 20.1조 대비 +543% (직전 분기 2026.09 대비 +20%)",
-     "value": "이익 대비 싸고 자산 대비 비쌈 — PER 5.6배 (최근 4분기 이익 기준) · PBR 1.93배"
+     "trend": "이익 증가 예상 — 다음 분기(2026.12) 컨센서스 128.5조 — 1년 전 같은 분기(2025.12) 20.1조 대비 +540% (직전 분기 2026.09 대비 +20%)",
+     "value": "이익 대비 싸고 자산 대비 비쌈 — PER 5.5배 (최근 4분기 이익 기준) · PBR 1.88배"
     },
     "next": {
      "period": "2026.12",
      "date": null,
      "text": "컨센서스 영업이익 128.5조 (2026-12-11 기록 시작 후 -0.4%)"
     },
-    "analyzed_at": "2026-12-11T22:35+09:00"
+    "analyzed_at": "2026-12-16T20:27+09:00"
    }
   },
   {
@@ -125,41 +125,41 @@
    "exch": "",
    "levels": {
     "date": "2026-12-16",
-    "close": 1161000.0,
-    "change_pct": 0.96,
-    "rsi": 44.5,
-    "bb_pctb": 0.42,
-    "atr": 89321.12,
+    "close": 1179000.0,
+    "change_pct": 2.52,
+    "rsi": 46.0,
+    "bb_pctb": 0.47,
+    "atr": 91606.83,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
      "low": 1003000.0,
-     "high": 1022258.63,
+     "high": 1023549.18,
      "basis": [
       "볼린저 하단",
       "최근 20일 저점"
      ]
     },
     "sell_zone": {
-     "low": 1142789.44,
-     "high": 1232110.56,
+     "low": 1142546.58,
+     "high": 1234153.42,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 913678.88
+    "stop": 911393.17
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 547.52,
+    "buy_hold_pct": 557.56,
     "open_trade": {
      "entry_date": "2026-12-07",
      "entry": 1230535.99,
      "target": 1352120.1,
      "stop": 1017192.04,
-     "return_now_pct": -5.65
+     "return_now_pct": -4.19
     },
     "trades": 45,
     "win_rate": 66.7,
@@ -228,43 +228,43 @@
    "name": "AAPL",
    "exch": "",
    "levels": {
-    "date": "2026-12-14",
-    "close": 332.67,
-    "change_pct": -1.77,
-    "rsi": 36.3,
-    "bb_pctb": -0.17,
-    "atr": 7.48,
+    "date": "2026-12-16",
+    "close": 325.82,
+    "change_pct": -0.57,
+    "rsi": 32.0,
+    "bb_pctb": -0.08,
+    "atr": 7.15,
     "trend": "상승 추세",
     "signals": [
      "볼린저 하단 이탈"
     ],
     "buy_zone": {
-     "low": 326.66,
-     "high": 334.14,
+     "low": 307.94,
+     "high": 315.09,
      "basis": [
-      "120일선"
+      "현재가-ATR 2배 (아래쪽 지지선 없음)"
      ]
     },
     "sell_zone": {
-     "low": 338.15,
-     "high": 344.25,
+     "low": 327.63,
+     "high": 331.19,
      "basis": [
       "최근 20일 저점",
-      "60일선"
+      "120일선"
      ]
     },
-    "stop": 319.18
+    "stop": 300.79
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 32.52,
+    "buy_hold_pct": 29.79,
     "open_trade": {
      "entry_date": "2026-12-14",
      "entry": 333.75,
      "target": 340.56,
      "stop": 319.05,
-     "return_now_pct": -0.32
+     "return_now_pct": -2.38
     },
     "trades": 74,
     "win_rate": 67.6,
@@ -333,41 +333,44 @@
    "name": "NVDA",
    "exch": "",
    "levels": {
-    "date": "2026-12-14",
-    "close": 123.62,
-    "change_pct": -3.07,
-    "rsi": 31.1,
-    "bb_pctb": 0.1,
-    "atr": 9.81,
+    "date": "2026-12-16",
+    "close": 120.36,
+    "change_pct": 0.95,
+    "rsi": 30.5,
+    "bb_pctb": 0.14,
+    "atr": 9.16,
     "trend": "하락 추세",
-    "signals": [],
+    "signals": [
+     "RSI 과매도 탈출 (반등 신호)"
+    ],
     "buy_zone": {
-     "low": 113.54,
-     "high": 123.35,
+     "low": 112.58,
+     "high": 119.11,
      "basis": [
+      "최근 20일 저점",
       "볼린저 하단"
      ]
     },
     "sell_zone": {
-     "low": 123.88,
-     "high": 143.74,
+     "low": 135.56,
+     "high": 144.72,
      "basis": [
-      "최근 20일 저점",
-      "볼린저 중심선"
+      "볼린저 중심선",
+      "20일선"
      ]
     },
-    "stop": 103.73
+    "stop": 103.42
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": -6.35,
+    "buy_hold_pct": -8.82,
     "open_trade": {
      "entry_date": "2026-12-07",
      "entry": 129.68,
      "target": 151.3,
      "stop": 112.94,
-     "return_now_pct": -4.67
+     "return_now_pct": -7.19
     },
     "trades": 75,
     "win_rate": 54.7,
@@ -436,37 +439,43 @@
    "name": "GOOGL",
    "exch": "",
    "levels": {
-    "date": "2026-12-14",
-    "close": 266.59,
-    "change_pct": -0.84,
-    "rsi": 36.0,
-    "bb_pctb": 0.11,
-    "atr": 10.23,
+    "date": "2026-12-16",
+    "close": 263.94,
+    "change_pct": 0.52,
+    "rsi": 35.3,
+    "bb_pctb": 0.15,
+    "atr": 9.71,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 262.07,
-     "high": 262.35,
+     "low": 257.73,
+     "high": 262.07,
      "basis": [
-      "볼린저 하단",
-      "최근 20일 저점"
+      "최근 20일 저점",
+      "볼린저 하단"
      ]
     },
     "sell_zone": {
-     "low": 275.87,
-     "high": 286.1,
+     "low": 274.26,
+     "high": 283.97,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 251.84
+    "stop": 248.02
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 35.56,
-    "open_trade": null,
+    "buy_hold_pct": 34.21,
+    "open_trade": {
+     "entry_date": "2026-12-15",
+     "entry": 262.35,
+     "target": 275.87,
+     "stop": 251.84,
+     "return_now_pct": 0.61
+    },
     "trades": 63,
     "win_rate": 57.1,
     "avg_return": 0.25,
@@ -534,42 +543,42 @@
    "name": "SNDK",
    "exch": "",
    "levels": {
-    "date": "2026-12-14",
-    "close": 86.2,
-    "change_pct": 0.71,
-    "rsi": 39.4,
-    "bb_pctb": 0.37,
-    "atr": 10.8,
+    "date": "2026-12-16",
+    "close": 89.08,
+    "change_pct": 8.3,
+    "rsi": 42.6,
+    "bb_pctb": 0.51,
+    "atr": 10.49,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 67.02,
-     "high": 74.72,
-     "basis": [
-      "볼린저 하단",
-      "최근 20일 저점"
-     ]
-    },
-    "sell_zone": {
-     "low": 84.83,
-     "high": 95.63,
+     "low": 83.51,
+     "high": 94.0,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 56.22
+    "sell_zone": {
+     "low": 103.01,
+     "high": 106.48,
+     "basis": [
+      "볼린저 상단",
+      "최근 20일 고점"
+     ]
+    },
+    "stop": 73.02
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 1122.26,
+    "buy_hold_pct": 1163.1,
     "open_trade": {
      "entry_date": "2026-11-24",
      "entry": 78.25,
      "target": 112.72,
      "stop": 53.22,
-     "return_now_pct": 10.16
+     "return_now_pct": 13.84
     },
     "trades": 41,
     "win_rate": 63.4,
