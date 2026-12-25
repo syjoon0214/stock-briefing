@@ -1,6 +1,6 @@
 {
- "run_date": "2026-12-24",
- "generated_at": "2026-12-24T23:37:22+09:00",
+ "run_date": "2026-12-25",
+ "generated_at": "2026-12-25T23:29:25+09:00",
  "demo": false,
  "note": "매수/매도 구간은 규칙 기반 참고 수치이며 투자 권유가 아님",
  "stocks": [
@@ -119,7 +119,7 @@
     "next": {
      "period": "2026.12",
      "date": null,
-     "text": "컨센서스 영업이익 127.4조 (2026-12-11 기록 시작 후 -1.3%)"
+     "text": "컨센서스 영업이익 126.8조 (2026-12-11 기록 시작 후 -1.8%)"
     },
     "analyzed_at": "2026-12-16T20:27+09:00"
    }
@@ -235,35 +235,35 @@
    "exch": "",
    "levels": {
     "date": "2026-12-24",
-    "close": 342.71,
-    "change_pct": 0.08,
-    "rsi": 50.1,
-    "bb_pctb": 0.48,
-    "atr": 6.49,
+    "close": 345.67,
+    "change_pct": 0.95,
+    "rsi": 53.0,
+    "bb_pctb": 0.56,
+    "atr": 6.63,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 325.2,
-     "high": 333.18,
+     "low": 343.42,
+     "high": 344.23,
      "basis": [
-      "120일선",
-      "볼린저 하단"
+      "60일선",
+      "볼린저 중심선"
      ]
     },
     "sell_zone": {
-     "low": 340.02,
-     "high": 346.51,
+     "low": 359.5,
+     "high": 361.51,
      "basis": [
-      "볼린저 중심선",
-      "20일선"
+      "최근 20일 고점",
+      "볼린저 상단"
      ]
     },
-    "stop": 318.71
+    "stop": 336.79
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 32.73,
+    "buy_hold_pct": 33.88,
     "open_trade": null,
     "trades": 73,
     "win_rate": 67.1,
@@ -333,41 +333,41 @@
    "exch": "",
    "levels": {
     "date": "2026-12-24",
-    "close": 142.04,
-    "change_pct": 0.87,
-    "rsi": 47.5,
+    "close": 141.83,
+    "change_pct": 0.72,
+    "rsi": 47.4,
     "bb_pctb": 0.6,
-    "atr": 8.51,
+    "atr": 8.59,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 133.34,
-     "high": 141.84,
+     "low": 133.28,
+     "high": 141.88,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
     "sell_zone": {
-     "low": 159.04,
+     "low": 159.02,
      "high": 159.98,
      "basis": [
       "볼린저 상단",
       "최근 20일 고점"
      ]
     },
-    "stop": 124.83
+    "stop": 124.69
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 1.29,
+    "buy_hold_pct": 1.15,
     "open_trade": {
      "entry_date": "2026-12-07",
      "entry": 129.68,
      "target": 151.3,
      "stop": 112.94,
-     "return_now_pct": 9.53
+     "return_now_pct": 9.37
     },
     "trades": 74,
     "win_rate": 54.1,
@@ -437,16 +437,16 @@
    "exch": "",
    "levels": {
     "date": "2026-12-24",
-    "close": 291.93,
-    "change_pct": 0.87,
-    "rsi": 55.3,
-    "bb_pctb": 0.72,
-    "atr": 8.92,
+    "close": 292.91,
+    "change_pct": 1.21,
+    "rsi": 56.0,
+    "bb_pctb": 0.74,
+    "atr": 9.01,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
-     "low": 278.21,
-     "high": 287.14,
+     "low": 278.22,
+     "high": 287.23,
      "basis": [
       "볼린저 중심선",
       "20일선"
@@ -454,24 +454,24 @@
     },
     "sell_zone": {
      "low": 301.68,
-     "high": 301.84,
+     "high": 301.86,
      "basis": [
       "최근 20일 고점",
       "60일선"
      ]
     },
-    "stop": 269.29
+    "stop": 269.21
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 48.86,
+    "buy_hold_pct": 49.36,
     "open_trade": {
      "entry_date": "2026-12-18",
      "entry": 279.32,
      "target": 300.15,
      "stop": 263.7,
-     "return_now_pct": 4.51
+     "return_now_pct": 4.87
     },
     "trades": 64,
     "win_rate": 57.8,
@@ -541,35 +541,35 @@
    "exch": "",
    "levels": {
     "date": "2026-12-24",
-    "close": 90.11,
-    "change_pct": 3.2,
-    "rsi": 44.7,
-    "bb_pctb": 0.47,
-    "atr": 8.94,
+    "close": 87.46,
+    "change_pct": 0.17,
+    "rsi": 42.5,
+    "bb_pctb": 0.35,
+    "atr": 9.04,
     "trend": "하락 추세",
     "signals": [],
     "buy_zone": {
      "low": 67.02,
-     "high": 80.51,
+     "high": 80.29,
      "basis": [
       "볼린저 하단",
       "최근 20일 저점"
      ]
     },
     "sell_zone": {
-     "low": 86.16,
-     "high": 95.1,
+     "low": 85.98,
+     "high": 95.01,
      "basis": [
       "볼린저 중심선",
       "20일선"
      ]
     },
-    "stop": 58.08
+    "stop": 57.98
    },
    "backtest": {
     "method": "구간 전략",
     "years": 2,
-    "buy_hold_pct": 1177.7,
+    "buy_hold_pct": 1140.13,
     "open_trade": null,
     "trades": 42,
     "win_rate": 64.3,
